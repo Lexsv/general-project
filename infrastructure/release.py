@@ -1,0 +1,153 @@
+"""Release controller. The .yml files use the JSON subset of YAML 1.2."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import urllib.request
+
+COMPONENTS = ("web", "backend")
+PLATFORM = "linux/amd64"
+CONFIG = 1
+RECEIPT = Path(".release/verified.json")
+SEMVER = r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}"
+SHA = r"sha256:[0-9a-f]{64}"
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def output(*args):
+    return subprocess.check_output(args, text=True).strip()
+
+
+def run(*args):
+    subprocess.run(args, check=True)
+
+
+def version(value):
+    require(isinstance(value, str) and re.fullmatch(SEMVER, value), "Expected MAJOR.MINOR.PATCH")
+    return value
+
+
+def repo(name):
+    return "ghcr.io/lexsv/general-project-" + name
+
+
+def validate(m):
+    require(set(m) == {"release", "platform", "configVersion", "source", "status", *COMPONENTS},
+            "Incomplete or unexpected manifest fields")
+    version(m["release"])
+    require(m["status"] == "verified" and m["platform"] == PLATFORM, "Draft or unsupported platform")
+    require(type(m["configVersion"]) is int and m["configVersion"] == CONFIG, "Wrong deploy configuration")
+    require(re.fullmatch("[a-f0-9]{40}", m["source"]), "Invalid revision")
+    for name in COMPONENTS:
+        c = m[name]
+        require(set(c) == {"image", "digest", "version"} and c["image"] == repo(name), "Unexpected image")
+        version(c["version"])
+        require(re.fullmatch(SHA, c["digest"]), "Missing registry digest")
+    return m
+
+
+def selected(release):
+    if not release:
+        release = json.loads(Path("releases/current.yml").read_text())["release"]
+    path = Path("releases") / version(release) / "manifest.yml"
+    m = validate(json.loads(path.read_text()))
+    require(m["release"] == release, "Release path mismatch")
+    run("git", "merge-base", "--is-ancestor", m["source"], "HEAD")
+    for name in COMPONENTS:
+        require(output("git", "show", m["source"] + ":" + name + "/VERSION") == m[name]["version"],
+                "Component version differs from build source")
+    return m
+
+
+def inspect_image(ref, revision, name, number):
+    info = json.loads(output("docker", "image", "inspect", ref))[0]
+    require(info["Os"] + "/" + info["Architecture"] == PLATFORM, "Incorrect image platform")
+    labels = info["Config"]["Labels"]
+    for field, expected in (("revision", revision), ("version", number), ("title", name)):
+        require(labels.get("org.opencontainers.image." + field) == expected, "Incorrect image " + field)
+    require(info["Config"]["User"] == "node", "Expected non-root image")
+    return info["Id"]
+
+
+def publish(release):
+    path = Path("releases") / version(release) / "manifest.yml"
+    require(not path.exists() or json.loads(path.read_text())["status"] == "draft", "Release already exists")
+    require(not output("git", "status", "--porcelain"), "Dirty source")
+    receipt = json.loads(RECEIPT.read_text())
+    revision = output("git", "rev-parse", "HEAD")
+    require(receipt["source"] == revision and receipt["checks"] == "passed", "Re-run pnpm verify")
+    manifest = dict(release=release, source=revision, configVersion=CONFIG, platform=PLATFORM, status="verified")
+    for name in COMPONENTS:
+        number = version(Path(name, "VERSION").read_text().strip())
+        image = receipt[name]
+        require(re.fullmatch(SHA, image) and inspect_image(image, revision, name, number) == image,
+                "Missing verified local image")
+        manifest[name] = dict(image=repo(name), version=number)
+    for name in COMPONENTS:
+        tag = repo(name) + ":" + manifest[name]["version"]
+        run("docker", "tag", receipt[name], tag)
+        run("docker", "push", "--platform", PLATFORM, tag)
+        raw = subprocess.check_output(["docker", "buildx", "imagetools", "inspect", "--raw", tag])
+        digest = "sha256:" + hashlib.sha256(raw).hexdigest()
+        remote = json.loads(output("docker", "buildx", "imagetools", "inspect", "--raw", repo(name) + "@" + digest))
+        require(remote["config"]["digest"] == receipt[name], "Registry artifact differs from tested image")
+        manifest[name]["digest"] = digest
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(validate(manifest), indent=2) + "\n")
+    print("Review", path, "before separately updating releases/current.yml")
+
+
+def health(port, numbers, env="PROD"):
+    for path in ["/", "/api/health", "/api/version"]:
+        url = f"http://127.0.0.1:{port}{path}"
+        with urllib.request.urlopen(url, timeout=5) as response:
+            require(response.status == 200 and response.url == url, "Unexpected health response")
+            body = response.read().decode()
+        if path == "/":
+            for key, value in (("web-version", numbers["web"]), ("app-environment", env)):
+                require(f'name="{key}" content="{value}"' in body, "Wrong frontend version or environment")
+        if path == "/api/version":
+            info = json.loads(body)
+            require(info["version"] == numbers["backend"] and info["environment"] == env, "Wrong API identity")
+    print(env, "verified", numbers)
+
+
+def deploy(m):
+    # Installed as an owner-controlled forced command. Never accept shell input or paths.
+    validate(m)
+    for name in COMPONENTS:
+        c = m[name]
+        ref = repo(name) + "@" + c["digest"]
+        run("docker", "pull", "--platform", PLATFORM, ref)
+        inspect_image(ref, m["source"], name, c["version"])
+        os.environ[name.upper() + "_IMAGE"] = ref
+    compose = ["docker", "compose", "--env-file", "runtime.env", "-p", "general-project-prod",
+               "-f", "compose.prod.yml"]
+    run(*compose, "config", "-q")
+    run(*compose, "up", "-d", "--no-build", "--force-recreate", "--wait", "--wait-timeout", "150")
+    port = output(*compose, "port", "backend", "8080").split(":")[-1]
+    health(int(port), {name: m[name]["version"] for name in COMPONENTS})
+    Path("active.tmp").write_text(json.dumps(m))
+    Path("active.tmp").replace("active.json")
+
+
+if __name__ == "__main__":
+    command, *args = sys.argv[1:]
+    if command == "publish":
+        publish(*args)
+    elif command == "select":
+        print(json.dumps(selected(*args)))
+    elif command == "deploy":
+        os.chdir(Path(__file__).resolve().parent)
+        deploy(json.loads(sys.stdin.buffer.read(8193)))
+    elif command == "health":
+        health(int(args[0]), {n: Path(n, "VERSION").read_text().strip() for n in COMPONENTS}, args[1])
+    else:
+        sys.exit("Unsupported release operation")

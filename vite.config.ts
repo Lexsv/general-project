@@ -17,7 +17,7 @@ export default defineConfig({
     name: "challenge-page-title",
     transformIndexHtml: (html) => ({
       html: html.replace("__CHALLENGE_TITLE__", appConfig.displayTitle),
-      tags: [{ tag: "meta", attrs: { name: "application-name", content: appConfig.name }, { name: "web-version", content: readFileSync("web/VERSION", "utf8").trim() }, injectTo: "head" }],
+      tags: [{ tag: "meta", attrs: { name: "application-name", content: appConfig.name }, injectTo: "head" }, { tag: "meta", attrs: { name: "web-version", content: readFileSync("web/VERSION", "utf8").trim() }, injectTo: "head" }],
     }),
   }],
   server: {

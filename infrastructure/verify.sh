@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+export PATH="/usr/bin:$PATH"
+revision=$(git rev-parse HEAD)
+clean() {
+  [[ $(git rev-parse HEAD) == "$revision" && -z $(git status --porcelain) ]] || {
+    echo "Commit the exact source before verification" >&2; exit 1;
+  }
+}
+clean
+mkdir -p .release
+rm -f .release/verified.json
+project="gp-check-$$-$RANDOM"
+export APP_ENV=STAGE APP_PORT=0 COMPOSE_DISABLE_ENV_FILE=1
+export WEB_IMAGE="gp-web:$revision" BACKEND_IMAGE="gp-backend:$revision"
+compose=(docker compose --env-file /dev/null -p "$project" -f infrastructure/compose.prod.yml)
+cleanup() {
+  if [[ ${started:-} == yes ]]; then "${compose[@]}" down -v; fi
+  if [[ -n ${qdrant:-} ]]; then docker stop "$qdrant" >/dev/null; fi
+  rm -f .release/check.tar
+}
+trap cleanup EXIT
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm typecheck
+pnpm test --maxWorkers=2
+qdrant=$(docker run --rm -d -p 127.0.0.1::6333 --tmpfs /qdrant/storage \
+  -e QDRANT__TELEMETRY_DISABLED=true qdrant/qdrant:v1.20.2)
+export QDRANT_SYNC_TEST_URL="http://$(docker port "$qdrant" 6333/tcp)"
+curl -fsS --retry 15 --retry-connrefused "$QDRANT_SYNC_TEST_URL/healthz"
+pnpm test:server
+python3 tests/release_test.py
+docker run --rm -i rhysd/actionlint:1.7.12 - < .github/workflows/deploy.yml
+docker compose --env-file /dev/null -f docker-compose.yml config -q
+QDRANT_API_KEY=synthetic-config docker compose --env-file /dev/null -f docker-compose.yml -f infrastructure/qdrant.yml config -q
+"${compose[@]}" config -q
+gitleaks git . --redact --ignore-gitleaks-allow --no-banner
+clean
+for component in web backend; do
+  target=$component
+  if [[ $component == web ]]; then target=frontend; fi
+  git archive "$revision" | docker buildx build --platform linux/amd64 --load --provenance=false \
+    --label "org.opencontainers.image.revision=$revision" \
+    --label "org.opencontainers.image.version=$(cat "$component/VERSION")" \
+    --label "org.opencontainers.image.title=$component" \
+    --label "org.opencontainers.image.source=https://github.com/Lexsv/general-project" \
+    --target "$target" -t "gp-$component:$revision" -f infrastructure/Dockerfile -
+done
+web=$(docker image inspect --format '{{.Id}}' "$WEB_IMAGE")
+backend=$(docker image inspect --format '{{.Id}}' "$BACKEND_IMAGE")
+started=yes
+up() {
+  "${compose[@]}" up -d --no-build --pull never --force-recreate --wait --wait-timeout 150
+  port=$("${compose[@]}" port backend 8080)
+  python3 infrastructure/release.py health "${port##*:}" PROD
+  for service in frontend backend; do
+    expected=$backend
+    if [[ $service == frontend ]]; then expected=$web; fi
+    [[ $(docker inspect --format '{{.Image}} {{.HostConfig.RestartPolicy.Name}}' "$("${compose[@]}" ps -q "$service")") == "$expected unless-stopped" ]]
+  done
+}
+up
+"${compose[@]}" exec -T backend sh -c 'test -s /app/data/sessions.sqlite && echo persisted >/app/data/smoke'
+up
+"${compose[@]}" exec -T backend sh -c 'test -s /app/data/sessions.sqlite && grep -qx persisted /app/data/smoke'
+"${compose[@]}" down -v
+started=no
+for component in web backend; do
+  id=$backend
+  if [[ $component == web ]]; then id=$web; fi
+  docker save -o .release/check.tar "$id"
+  docker run --rm -v general-project-trivy-cache:/root/.cache/trivy \
+    -v "$PWD/.release/check.tar:/image.tar:ro" aquasec/trivy:0.77.0 image \
+    --scanners vuln,secret --quiet --format json --input /image.tar >".release/$component.json"
+done
+clean
+python3 infrastructure/scan.py "$revision" "$web" "$backend"
+echo "Verified $revision"
