@@ -4,6 +4,8 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "verify": "bash infrastructure/verify.sh",
+    "publish:images": "python3 infrastructure/release.py publish",
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "build": "pnpm build:web && pnpm build:backend",

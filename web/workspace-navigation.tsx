@@ -318,10 +318,17 @@ export function WorkspaceShell<Page extends string>({
   );
 }
 
+export function buildEnvironmentLabel(expected: string | null, actual?: string) {
+  if (!actual) return "unavailable";
+  return actual === expected && ["STAGE", "PROD"].includes(actual)
+    ? actual : "Mismatch (" + (expected || "unknown") + " / " + actual + ")";
+}
+
 declare const __WEB_VERSION__: string;
 
 function ComponentVersions({ expanded }: { expanded: boolean }) {
-  const [backend, setBackend] = useState("unavailable");
+  const [backend, setBackend] = useState<{version: string; environment: string}>();
+  const expected = typeof document === "undefined" ? null : document.querySelector<HTMLMetaElement>('meta[name="app-environment"]')?.content ?? null;
   useEffect(() => {
     let current: AbortController | undefined;
     let retry: ReturnType<typeof setTimeout>;
@@ -335,12 +342,12 @@ function ComponentVersions({ expanded }: { expanded: boolean }) {
           signal: AbortSignal.any([request.signal, AbortSignal.timeout(5000)]),
         });
         if (!response.ok) throw new Error("Backend unavailable");
-        const { version } = await response.json();
+        const { version, environment } = await response.json();
         if (typeof version !== "string" || !version.trim()) throw new Error("Missing version");
-        if (!request.signal.aborted) setBackend(version);
+        if (!request.signal.aborted) setBackend({version, environment: typeof environment === "string" ? environment : "unknown"});
       } catch {
         if (request.signal.aborted) return;
-        setBackend("unavailable");
+        setBackend(undefined);
         retry = setTimeout(refresh, 10000);
       }
     }
@@ -355,13 +362,15 @@ function ComponentVersions({ expanded }: { expanded: boolean }) {
     };
   }, []);
 
-  const label = `F: ${__WEB_VERSION__} / B: ${backend}`;
+  const env = buildEnvironmentLabel(expected, backend?.environment);
+  const version = backend?.version ?? "unavailable";
+  const label = `${env} | F: ${__WEB_VERSION__} / B: ${version}`;
   return (
     <Tooltip title={label}>
       <Typography component="span" variant="caption" color="text.secondary"
         sx={{ mt: "auto", pt: 1, textAlign: "center", overflowWrap: "anywhere",
           width: "100%", px: expanded ? 1 : 0, lineHeight: 1.4 }}>
-        {expanded ? label : <>F: {__WEB_VERSION__}<br />B: {backend}</>}
+        {expanded ? label : <>{env}<br />F: {__WEB_VERSION__}<br />B: {version}</>}
       </Typography>
     </Tooltip>
   );

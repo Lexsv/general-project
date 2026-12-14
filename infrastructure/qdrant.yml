@@ -1,4 +1,4 @@
-name: general-project
+name: general-project-stage
 services:
   qdrant:
     image: qdrant/qdrant:v1.20.2

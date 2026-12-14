@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs';
+const environment = process.env.APP_ENV ?? 'STAGE';
+if (!['STAGE', 'PROD'].includes(environment)) throw new Error('Invalid APP_ENV');
 const backendVersion = readFileSync(new URL('./VERSION', import.meta.url), 'utf8').trim();
 import {createExecutionStream} from "./execution-stream.mjs";
 import { createOllamaProvider } from './ollama-provider.mjs';
@@ -366,7 +368,7 @@ export function createSessionServer(databasePath, options = {}) {
     const path = new URL(req.url, 'http://localhost').pathname;
     try {
       if (path === '/api/version' && req.method === 'GET') {
-        reply(200, { version: backendVersion });
+        reply(200, { version: backendVersion, environment });
         return;
       }
       if (path === '/api/health' && ['GET','HEAD'].includes(req.method)) {

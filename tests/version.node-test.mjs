@@ -13,6 +13,7 @@ test("version reflects the backend artifact and respects the origin guard", asyn
   const response = await fetch(url);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
+    environment: "STAGE",
     version: readFileSync(new URL("../backend/VERSION", import.meta.url), "utf8").trim(),
   });
   assert.equal((await fetch(url, {headers: {origin: "https://example.org"}})).status, 403);
