@@ -1,0 +1,7 @@
+﻿Branch handover
+
+Café pickup · Montréal · 東京 · Київ
+
+
+
+When the customer requests an interstore transfer after the collection route has closed, record the receiving branch and explain that confirmation depends on the next physical count rather than the balance displayed during the previous shift.

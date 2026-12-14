@@ -1,0 +1,32 @@
+name: general-project
+services:
+  backend:
+    image: ${COMPOSE_PROJECT_NAME:-general-project}-backend:local
+    build:
+      context: .
+      dockerfile: infrastructure/Dockerfile
+      target: backend
+    ports:
+      - "127.0.0.1:${DAY18_PORT:-8085}:8080"
+    volumes:
+      - application-data:/app/data
+    environment:
+      OLLAMA_BASE_URL: "${OLLAMA_BASE_URL:-http://host.docker.internal:11434}"
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_API_KEY: "${QDRANT_API_KEY:-}"
+      TZ: "${TZ:-UTC}"
+      DAY18_WORKER_VALIDATOR_PROVIDER: "${DAY18_WORKER_VALIDATOR_PROVIDER:-openai}"
+      DAY18_WORKER_VALIDATOR_MODEL: "${DAY18_WORKER_VALIDATOR_MODEL:-gpt-5.6-terra}"
+      DAY18_INSTRUCTION_DETECTOR_PROVIDER: "${DAY18_INSTRUCTION_DETECTOR_PROVIDER:-}"
+      DAY18_INSTRUCTION_DETECTOR_MODEL: "${DAY18_INSTRUCTION_DETECTOR_MODEL:-}"
+    stop_grace_period: 2m
+  frontend:
+    image: ${COMPOSE_PROJECT_NAME:-general-project}-frontend:local
+    build:
+      context: .
+      dockerfile: infrastructure/Dockerfile
+      target: frontend
+    # Keep local-only API checks intact across the two processes.
+    network_mode: "service:backend"
+volumes:
+  application-data:

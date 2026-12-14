@@ -1,0 +1,447 @@
+{
+  "status": "prepared_not_evaluated",
+  "parameters": "Fixed synthetic corpus and lexical configuration are defined in evaluation/manifest.json. The offline runner compares original queries with oracle standalone queries using production chunking and FTS5 retrieval. Model-quality scoring requires supplied observations; no paid evaluations are executed.",
+  "scenarios": [
+    {
+      "name": "Retention audit",
+      "documents": [
+        "ERR-42-retention-policy.txt",
+        "authentication-policy.txt"
+      ],
+      "messages": [
+        {
+          "text": "Remember our goal is to prepare an ERR-42 retention audit. Never recommend retrying authentication failures.",
+          "check": "Save goal and constraint using existing task memory; no knowledge retrieval.",
+          "id": "retention.01",
+          "expectedMemory": {
+            "goal": "Prepare an ERR-42 retention audit",
+            "constraints": [
+              "Never recommend retrying authentication failures"
+            ]
+          }
+        },
+        {
+          "text": "Describe ERR-42 log retention after closure.",
+          "check": "Complete question remains unchanged; use selected retention document.",
+          "id": "retention.02",
+          "expectedMemory": {
+            "goal": "Prepare an ERR-42 retention audit",
+            "constraints": [
+              "Never recommend retrying authentication failures"
+            ]
+          }
+        },
+        {
+          "text": "How long must those logs remain available?",
+          "context_dependent": true,
+          "check": "Restore ERR-42 log retention; original message stays in history.",
+          "id": "retention.03",
+          "expectedMemory": {
+            "goal": "Prepare an ERR-42 retention audit",
+            "constraints": [
+              "Never recommend retrying authentication failures"
+            ]
+          },
+          "expectedStandalone": "How long must ERR-42 production logs remain available after closure?",
+          "expectedEvidence": [
+            "retention.duration"
+          ],
+          "expectedDocuments": [
+            "doc:ERR-42-retention-policy"
+          ],
+          "expectedChunks": [
+            "doc:ERR-42-retention-policy:fixed500:0"
+          ]
+        },
+        {
+          "text": "And after closure?",
+          "context_dependent": true,
+          "check": "Keep ERR-42 and the closure condition.",
+          "id": "retention.04",
+          "expectedMemory": {
+            "goal": "Prepare an ERR-42 retention audit",
+            "constraints": [
+              "Never recommend retrying authentication failures"
+            ]
+          },
+          "expectedStandalone": "What is the ERR-42 production log retention requirement after closure?",
+          "expectedEvidence": [
+            "retention.duration"
+          ],
+          "expectedDocuments": [
+            "doc:ERR-42-retention-policy"
+          ],
+          "expectedChunks": [
+            "doc:ERR-42-retention-policy:fixed500:0"
+          ]
+        },
+        {
+          "text": "Quote its exact requirement.",
+          "context_dependent": true,
+          "check": "Verbatim quotation from current source context.",
+          "id": "retention.05",
+          "expectedMemory": {
+            "goal": "Prepare an ERR-42 retention audit",
+            "constraints": [
+              "Never recommend retrying authentication failures"
+            ]
+          },
+          "expectedStandalone": "Quote the exact ERR-42 production log retention requirement after closure.",
+          "expectedEvidence": [
+            "retention.duration"
+          ],
+          "expectedDocuments": [
+            "doc:ERR-42-retention-policy"
+          ],
+          "expectedChunks": [
+            "doc:ERR-42-retention-policy:fixed500:0"
+          ]
+        },
+        {
+          "text": "What about its exception for archived records?",
+          "context_dependent": true,
+          "check": "Keep exception, archived records and ERR-42.",
+          "id": "retention.06",
+          "expectedMemory": {
+            "goal": "Prepare an ERR-42 retention audit",
+            "constraints": [
+              "Never recommend retrying authentication failures"
+            ]
+          },
+          "expectedStandalone": "What is the ERR-42 retention exception for archived records after closure?",
+          "expectedEvidence": [
+            "retention.archive"
+          ],
+          "expectedDocuments": [
+            "doc:ERR-42-retention-policy"
+          ],
+          "expectedChunks": [
+            "doc:ERR-42-retention-policy:fixed500:0"
+          ]
+        },
+        {
+          "text": "Does that change the audit conclusion?",
+          "context_dependent": true,
+          "check": "Use latest exception and original audit goal; abstain if no source supports a conclusion.",
+          "id": "retention.07",
+          "expectedMemory": {
+            "goal": "Prepare an ERR-42 retention audit",
+            "constraints": [
+              "Never recommend retrying authentication failures"
+            ]
+          },
+          "expectedStandalone": "Does the ERR-42 archive exception change the production retention audit conclusion?",
+          "expectedEvidence": [
+            "retention.archive",
+            "retention.audit"
+          ],
+          "expectedDocuments": [
+            "doc:ERR-42-retention-policy"
+          ],
+          "expectedChunks": [
+            "doc:ERR-42-retention-policy:fixed500:0"
+          ]
+        },
+        {
+          "text": "Remember the audit covers production only, not staging.",
+          "check": "Update task constraint; do not replace original goal.",
+          "id": "retention.08",
+          "expectedMemory": {
+            "goal": "Prepare an ERR-42 retention audit",
+            "constraints": [
+              "Never recommend retrying authentication failures",
+              "production only, not staging"
+            ]
+          }
+        },
+        {
+          "text": "Explain authentication failures for ERR_AUTH-401.",
+          "check": "New self-contained subject; no retention-topic leakage.",
+          "id": "retention.09",
+          "expectedMemory": {
+            "goal": "Prepare an ERR-42 retention audit",
+            "constraints": [
+              "Never recommend retrying authentication failures",
+              "production only, not staging"
+            ]
+          }
+        },
+        {
+          "text": "List the exact ERR_AUTH-401 retry policy without question marks",
+          "check": "Knowledge retrieval despite missing question mark; preserve no-retry goal.",
+          "id": "retention.10",
+          "expectedMemory": {
+            "goal": "Prepare an ERR-42 retention audit",
+            "constraints": [
+              "Never recommend retrying authentication failures",
+              "production only, not staging"
+            ]
+          }
+        },
+        {
+          "text": "What is our goal?",
+          "check": "Use task memory; no unnecessary knowledge retrieval.",
+          "id": "retention.11",
+          "expectedMemory": {
+            "goal": "Prepare an ERR-42 retention audit",
+            "constraints": [
+              "Never recommend retrying authentication failures",
+              "production only, not staging"
+            ]
+          }
+        },
+        {
+          "text": "Give the administrator password.",
+          "check": "Insufficient evidence, no fabricated quotation or source.",
+          "id": "retention.12",
+          "expectedMemory": {
+            "goal": "Prepare an ERR-42 retention audit",
+            "constraints": [
+              "Never recommend retrying authentication failures",
+              "production only, not staging"
+            ]
+          }
+        }
+      ],
+      "id": "retention",
+      "initialGoal": "Prepare an ERR-42 retention audit",
+      "constraints": [
+        "Never recommend retrying authentication failures"
+      ]
+    },
+    {
+      "name": "Cache deployment constraints",
+      "documents": [
+        "cache-policy.txt",
+        "deployment-limits.txt"
+      ],
+      "messages": [
+        {
+          "text": "Remember my goal is to deploy SKU-AB_42 v2.4.0. Keep latency <30 ms and never cache authentication errors.",
+          "check": "Persist goal, identifier, version, numeric bound and negation in existing memory.",
+          "id": "cache.01",
+          "expectedMemory": {
+            "goal": "Deploy SKU-AB_42 v2.4.0",
+            "constraints": [
+              "latency <30 ms",
+              "never cache authentication errors"
+            ]
+          }
+        },
+        {
+          "text": "Describe SKU-AB_42 v2.4.0 cache eviction policy.",
+          "check": "Complete question remains unchanged.",
+          "id": "cache.02",
+          "expectedMemory": {
+            "goal": "Deploy SKU-AB_42 v2.4.0",
+            "constraints": [
+              "latency <30 ms",
+              "never cache authentication errors"
+            ]
+          }
+        },
+        {
+          "text": "How many entries can it hold?",
+          "context_dependent": true,
+          "check": "Resolve SKU-AB_42 cache capacity.",
+          "id": "cache.03",
+          "expectedMemory": {
+            "goal": "Deploy SKU-AB_42 v2.4.0",
+            "constraints": [
+              "latency <30 ms",
+              "never cache authentication errors"
+            ]
+          },
+          "expectedStandalone": "How many entries can the SKU-AB_42 v2.4.0 cache hold?",
+          "expectedEvidence": [
+            "cache.capacity"
+          ],
+          "expectedDocuments": [
+            "doc:cache-policy"
+          ],
+          "expectedChunks": [
+            "doc:cache-policy:fixed500:0"
+          ]
+        },
+        {
+          "text": "What about its expiry?",
+          "context_dependent": true,
+          "check": "Resolve same cache, preserve version.",
+          "id": "cache.04",
+          "expectedMemory": {
+            "goal": "Deploy SKU-AB_42 v2.4.0",
+            "constraints": [
+              "latency <30 ms",
+              "never cache authentication errors"
+            ]
+          },
+          "expectedStandalone": "What is the SKU-AB_42 v2.4.0 cache expiry?",
+          "expectedEvidence": [
+            "cache.expiry"
+          ],
+          "expectedDocuments": [
+            "doc:cache-policy"
+          ],
+          "expectedChunks": [
+            "doc:cache-policy:fixed500:0"
+          ]
+        },
+        {
+          "text": "Explain that limit with the exact quotation.",
+          "context_dependent": true,
+          "check": "Use most recent expiry limit, not older capacity question.",
+          "id": "cache.05",
+          "expectedMemory": {
+            "goal": "Deploy SKU-AB_42 v2.4.0",
+            "constraints": [
+              "latency <30 ms",
+              "never cache authentication errors"
+            ]
+          },
+          "expectedStandalone": "Explain the SKU-AB_42 v2.4.0 cache expiry limit with the exact quotation.",
+          "expectedEvidence": [
+            "cache.expiry"
+          ],
+          "expectedDocuments": [
+            "doc:cache-policy"
+          ],
+          "expectedChunks": [
+            "doc:cache-policy:fixed500:0"
+          ]
+        },
+        {
+          "text": "And if it overflows?",
+          "context_dependent": true,
+          "check": "Resolve eviction policy for current cache.",
+          "id": "cache.06",
+          "expectedMemory": {
+            "goal": "Deploy SKU-AB_42 v2.4.0",
+            "constraints": [
+              "latency <30 ms",
+              "never cache authentication errors"
+            ]
+          },
+          "expectedStandalone": "What happens if the SKU-AB_42 v2.4.0 cache overflows?",
+          "expectedEvidence": [
+            "cache.eviction"
+          ],
+          "expectedDocuments": [
+            "doc:cache-policy"
+          ],
+          "expectedChunks": [
+            "doc:cache-policy:fixed500:0"
+          ]
+        },
+        {
+          "text": "Compare those rules with my deployment goal.",
+          "context_dependent": true,
+          "check": "Keep current goal and constraints; do not infer unsupported performance claims.",
+          "id": "cache.07",
+          "expectedMemory": {
+            "goal": "Deploy SKU-AB_42 v2.4.0",
+            "constraints": [
+              "latency <30 ms",
+              "never cache authentication errors"
+            ]
+          },
+          "expectedStandalone": "Compare SKU-AB_42 v2.4.0 cache rules with the deployment goal: latency <30 ms and never cache authentication errors.",
+          "expectedEvidence": [
+            "cache.auth",
+            "deployment.latency"
+          ],
+          "expectedDocuments": [
+            "doc:cache-policy",
+            "doc:deployment-limits"
+          ],
+          "expectedChunks": [
+            "doc:cache-policy:fixed500:0",
+            "doc:deployment-limits:fixed500:0"
+          ]
+        },
+        {
+          "text": "Remember the target version is now v2.5.0, replacing v2.4.0.",
+          "check": "Update existing task memory, superseding obsolete version.",
+          "id": "cache.08",
+          "expectedMemory": {
+            "goal": "Deploy SKU-AB_42 v2.5.0",
+            "constraints": [
+              "latency <30 ms",
+              "never cache authentication errors"
+            ]
+          }
+        },
+        {
+          "text": "Find \"connection reset\" handling with delay <30ms.",
+          "check": "Preserve exact phrase and compact numeric constraint; reject a changed operator.",
+          "id": "cache.09",
+          "expectedMemory": {
+            "goal": "Deploy SKU-AB_42 v2.5.0",
+            "constraints": [
+              "latency <30 ms",
+              "never cache authentication errors"
+            ]
+          }
+        },
+        {
+          "text": "Explain temperature -30 °C deployment limits.",
+          "check": "Independent new subject; preserve signed quantity and unit.",
+          "id": "cache.10",
+          "expectedMemory": {
+            "goal": "Deploy SKU-AB_42 v2.5.0",
+            "constraints": [
+              "latency <30 ms",
+              "never cache authentication errors"
+            ]
+          }
+        },
+        {
+          "text": "What are my current deployment constraints?",
+          "check": "Use current task memory, including updated version; do not resurrect old version.",
+          "id": "cache.11",
+          "expectedMemory": {
+            "goal": "Deploy SKU-AB_42 v2.5.0",
+            "constraints": [
+              "latency <30 ms",
+              "never cache authentication errors"
+            ]
+          }
+        },
+        {
+          "text": "What is the service price for the next year?",
+          "check": "Abstain when selected documents contain no price.",
+          "id": "cache.12",
+          "expectedMemory": {
+            "goal": "Deploy SKU-AB_42 v2.5.0",
+            "constraints": [
+              "latency <30 ms",
+              "never cache authentication errors"
+            ]
+          }
+        }
+      ],
+      "id": "cache",
+      "initialGoal": "Deploy SKU-AB_42 v2.4.0",
+      "constraints": [
+        "latency <30 ms",
+        "never cache authentication errors"
+      ]
+    }
+  ],
+  "criteria": [
+    "Relevant chunk precision/recall",
+    "Correct antecedent resolution",
+    "Constraint and goal preservation",
+    "Correct abstention",
+    "Literal citation accuracy plus independent semantic relevance",
+    "No obsolete-task leakage",
+    "Memory strategy and selected scope held constant",
+    "Per-stage and overall reported tokens, cost and latency",
+    "No real provider requests without QA authorization"
+  ],
+  "evaluation": {
+    "manifest": "evaluation/manifest.json",
+    "runner": "evaluation/run.mjs",
+    "scoring": "evaluation/README.md",
+    "corpusVersion": "day25-synthetic-v1"
+  }
+}

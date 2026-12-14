@@ -1,0 +1,204 @@
+{
+  "version": "day25-synthetic-v1",
+  "encoding": "UTF-8",
+  "offsets": "Unicode code points, zero-based, end-exclusive",
+  "documents": [
+    {
+      "id": "doc:ERR-42-retention-policy",
+      "file": "ERR-42-retention-policy.txt",
+      "sha256": "15f8edaeee1adb8bf81d4a72d385be899e8114e2afcbe767f8e7fb51bdacfe49",
+      "expectedChunks": [
+        {
+          "id": "doc:ERR-42-retention-policy:fixed500:0",
+          "index": 0,
+          "start": 0,
+          "end": 318,
+          "sha256": "15f8edaeee1adb8bf81d4a72d385be899e8114e2afcbe767f8e7fb51bdacfe49"
+        }
+      ]
+    },
+    {
+      "id": "doc:authentication-policy",
+      "file": "authentication-policy.txt",
+      "sha256": "5119359e6f93108d120f8af32d6cc31fd1af1c7f2be887dab2ffd0b038659ce0",
+      "expectedChunks": [
+        {
+          "id": "doc:authentication-policy:fixed500:0",
+          "index": 0,
+          "start": 0,
+          "end": 206,
+          "sha256": "5119359e6f93108d120f8af32d6cc31fd1af1c7f2be887dab2ffd0b038659ce0"
+        }
+      ]
+    },
+    {
+      "id": "doc:cache-policy",
+      "file": "cache-policy.txt",
+      "sha256": "cc3e3faee91f8328713a34eebbae1d1bc7ae178d540fa5d8e0b581b6bdc3af9d",
+      "expectedChunks": [
+        {
+          "id": "doc:cache-policy:fixed500:0",
+          "index": 0,
+          "start": 0,
+          "end": 243,
+          "sha256": "cc3e3faee91f8328713a34eebbae1d1bc7ae178d540fa5d8e0b581b6bdc3af9d"
+        }
+      ]
+    },
+    {
+      "id": "doc:deployment-limits",
+      "file": "deployment-limits.txt",
+      "sha256": "8359dce250560d7878efff73930082c140349b7dc7436bc55aff23b0ab983e84",
+      "expectedChunks": [
+        {
+          "id": "doc:deployment-limits:fixed500:0",
+          "index": 0,
+          "start": 0,
+          "end": 309,
+          "sha256": "8359dce250560d7878efff73930082c140349b7dc7436bc55aff23b0ab983e84"
+        }
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "id": "retention.duration",
+      "document": "doc:ERR-42-retention-policy",
+      "text": "ERR-42 production logs must remain available for 30 days after closure.",
+      "start": 0,
+      "end": 71,
+      "chunks": [
+        "doc:ERR-42-retention-policy:fixed500:0"
+      ]
+    },
+    {
+      "id": "retention.archive",
+      "document": "doc:ERR-42-retention-policy",
+      "text": "Archived ERR-42 records may be kept offline after closure if an audit copy remains available for 30 days.",
+      "start": 72,
+      "end": 177,
+      "chunks": [
+        "doc:ERR-42-retention-policy:fixed500:0"
+      ]
+    },
+    {
+      "id": "retention.audit",
+      "document": "doc:ERR-42-retention-policy",
+      "text": "An ERR-42 retention audit passes only when production log availability is demonstrated; archive status alone does not establish compliance.",
+      "start": 178,
+      "end": 317,
+      "chunks": [
+        "doc:ERR-42-retention-policy:fixed500:0"
+      ]
+    },
+    {
+      "id": "auth.retry",
+      "document": "doc:authentication-policy",
+      "text": "ERR_AUTH-401 authentication failures must not be retried automatically.",
+      "start": 0,
+      "end": 71,
+      "chunks": [
+        "doc:authentication-policy:fixed500:0"
+      ]
+    },
+    {
+      "id": "auth.recovery",
+      "document": "doc:authentication-policy",
+      "text": "For ERR_AUTH-401, an administrator must verify authorization before a new authenticated request; this document contains no passwords.",
+      "start": 72,
+      "end": 205,
+      "chunks": [
+        "doc:authentication-policy:fixed500:0"
+      ]
+    },
+    {
+      "id": "cache.capacity",
+      "document": "doc:cache-policy",
+      "text": "SKU-AB_42 v2.4.0 cache capacity is 1000 entries.",
+      "start": 0,
+      "end": 48,
+      "chunks": [
+        "doc:cache-policy:fixed500:0"
+      ]
+    },
+    {
+      "id": "cache.expiry",
+      "document": "doc:cache-policy",
+      "text": "SKU-AB_42 v2.4.0 cache entries expire after 60 seconds.",
+      "start": 49,
+      "end": 104,
+      "chunks": [
+        "doc:cache-policy:fixed500:0"
+      ]
+    },
+    {
+      "id": "cache.eviction",
+      "document": "doc:cache-policy",
+      "text": "SKU-AB_42 v2.4.0 removes the least recently used entry when the cache overflows.",
+      "start": 105,
+      "end": 185,
+      "chunks": [
+        "doc:cache-policy:fixed500:0"
+      ]
+    },
+    {
+      "id": "cache.auth",
+      "document": "doc:cache-policy",
+      "text": "SKU-AB_42 v2.4.0 must never cache authentication errors.",
+      "start": 186,
+      "end": 242,
+      "chunks": [
+        "doc:cache-policy:fixed500:0"
+      ]
+    },
+    {
+      "id": "deployment.latency",
+      "document": "doc:deployment-limits",
+      "text": "SKU-AB_42 v2.4.0 deployment requires measured latency <30 ms; cache settings alone do not prove this goal.",
+      "start": 0,
+      "end": 106,
+      "chunks": [
+        "doc:deployment-limits:fixed500:0"
+      ]
+    },
+    {
+      "id": "deployment.reset",
+      "document": "doc:deployment-limits",
+      "text": "For SKU-AB_42 v2.5.0, \"connection reset\" handling requires delay <30ms and excludes authentication failures.",
+      "start": 107,
+      "end": 215,
+      "chunks": [
+        "doc:deployment-limits:fixed500:0"
+      ]
+    },
+    {
+      "id": "deployment.temperature",
+      "document": "doc:deployment-limits",
+      "text": "SKU-AB_42 deployment is supported at temperature -30 °C; lower temperatures are unsupported.",
+      "start": 216,
+      "end": 308,
+      "chunks": [
+        "doc:deployment-limits:fixed500:0"
+      ]
+    }
+  ],
+  "configuration": {
+    "strategy": "Fixed Size",
+    "settings": {
+      "size": 500,
+      "overlap": 0,
+      "maxInput": 100000,
+      "separators": ""
+    },
+    "retrievalMode": "lexical",
+    "topK": 2,
+    "vectorTopK": 3,
+    "lexicalTopK": 3,
+    "finalTopK": 5,
+    "threshold": null,
+    "queryAnalysis": false,
+    "provider": "mock",
+    "model": "oracle-reconstruction-v1",
+    "memory": "ordered prior messages plus explicit goal/constraint expectations; no truncation"
+  }
+}

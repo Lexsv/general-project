@@ -1,0 +1,3 @@
+# Preserve the original bytes of the CRLF ingestion fixtures.
+examples/knowledge-base/positive/handover.txt -text whitespace=cr-at-eol
+examples/knowledge-base/positive/service.ts -text whitespace=cr-at-eol

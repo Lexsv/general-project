@@ -1,0 +1,3 @@
+SKU-AB_42 v2.4.0 deployment requires measured latency <30 ms; cache settings alone do not prove this goal.
+For SKU-AB_42 v2.5.0, "connection reset" handling requires delay <30ms and excludes authentication failures.
+SKU-AB_42 deployment is supported at temperature -30 °C; lower temperatures are unsupported.

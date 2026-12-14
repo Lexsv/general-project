@@ -1,0 +1,20 @@
+{
+  "openai": {
+    "label": "OpenAI",
+    "endpoint": "https://api.openai.com/v1/responses",
+    "requiresApiKey": true,
+    "supportsPricing": true
+  },
+  "opencode-console": {
+    "label": "OpenCode Console",
+    "endpoint": "https://opencode.ai/inference/openai/v1/chat/completions",
+    "requiresApiKey": true,
+    "supportsPricing": true
+  },
+  "ollama": {
+    "label": "Ollama",
+    "endpoint": "/api/providers/ollama/request",
+    "requiresApiKey": false,
+    "supportsPricing": false
+  }
+}

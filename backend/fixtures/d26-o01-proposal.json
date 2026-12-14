@@ -1,0 +1,29 @@
+{
+  "provenance": "QA instrumented live replay, not the original failed proposal: qa-artifacts/day26-o01/reproduction.json",
+  "proposal": {
+    "version": 1,
+    "facts": [
+      {
+        "subject": "synthetic code word",
+        "attribute": "was mentioned",
+        "value": "LIME",
+        "evidence": "OK. The synthetic code word is LIME.",
+        "status": "confirmed",
+        "correction": false
+      }
+    ],
+    "topic": {
+      "kind": "read",
+      "purpose": "answer",
+      "queries": [
+        {
+          "card": "current",
+          "field": "synthetic code word",
+          "selector": {
+            "kind": "current"
+          }
+        }
+      ]
+    }
+  }
+}

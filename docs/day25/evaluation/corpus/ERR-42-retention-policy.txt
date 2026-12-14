@@ -1,0 +1,3 @@
+ERR-42 production logs must remain available for 30 days after closure.
+Archived ERR-42 records may be kept offline after closure if an audit copy remains available for 30 days.
+An ERR-42 retention audit passes only when production log availability is demonstrated; archive status alone does not establish compliance.

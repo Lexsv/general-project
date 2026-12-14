@@ -1,0 +1,14 @@
+{
+  "unsafeNames": [
+    "../directory.md",
+    "folder/service.ts"
+  ],
+  "oversized": {
+    "name": "oversized.txt",
+    "bytes": 8388609
+  },
+  "overCharacterLimit": {
+    "name": "long.txt",
+    "characters": 1000001
+  }
+}

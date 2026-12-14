@@ -1,0 +1,131 @@
+import type { Usage } from "./models";
+import type { RequestCost } from "./request-cost";
+import { moneyUnits, quoteUsd, unitsToUsd } from "./routing-money";
+import type { TokenPricing } from "./token-billing";
+
+export type Quote = { input: number; output: number; usd?: number };
+export type Receipt = { usage?: Usage; cost?: RequestCost };
+type Limits = { maxCostUsd?: number; maxTotalTokens?: number };
+
+function amount(n: number) {
+  return Number.isFinite(n) && n >= 0;
+}
+function tokens(n: number) {
+  return Number.isSafeInteger(n) && n >= 0;
+}
+
+// Input is the conservative estimate for the prepared request; output includes billable reasoning.
+export function requestQuote(
+  input: number,
+  output: number,
+  pricing: TokenPricing | "local-no-api-charge" | undefined,
+): Quote {
+  if (!tokens(input) || !tokens(output) || !output)
+    throw new Error("Invalid token estimate.");
+  if (pricing === "local-no-api-charge") return { input, output, usd: 0 };
+  if (!pricing || pricing.source === "opencode-fallback")
+    return { input, output };
+  const inputRate = Math.max(
+    pricing.inputPerMillion,
+    pricing.cachedInputPerMillion ?? 0,
+    pricing.cacheWritePerMillion ?? 0,
+    pricing.longCacheWritePerMillion ?? 0,
+  );
+  if (!amount(inputRate) || !amount(pricing.outputPerMillion))
+    return { input, output };
+  const usd = quoteUsd(input, inputRate, output, pricing.outputPerMillion);
+  return { input, output, usd };
+}
+
+// Create once per explicit batch. Callers await each dispatch before routing another question.
+export class ExperimentBudget {
+  readonly maxCostUsd?: number;
+  readonly maxTotalTokens?: number;
+  private chargedTokens = 0;
+  private chargedUnits = 0n;
+  private readonly capUnits?: bigint;
+  private unknownUsd = false;
+  private observedUnits = 0n;
+  private partialReceipts = false;
+  get snapshot() {
+    return {
+      ...this.consumed,
+      observedUsd: unitsToUsd(this.observedUnits),
+      partialReceipts: this.partialReceipts,
+      exposureUsd: this.unknownUsd
+        ? undefined
+        : unitsToUsd(this.chargedUnits - this.observedUnits),
+    };
+  }
+
+  constructor({ maxCostUsd, maxTotalTokens }: Limits = {}) {
+    if (maxCostUsd !== undefined && !amount(maxCostUsd))
+      throw new Error("Invalid cost limit.");
+    if (maxTotalTokens !== undefined && !tokens(maxTotalTokens))
+      throw new Error("Invalid token limit.");
+    this.capUnits =
+      maxCostUsd === undefined ? undefined : moneyUnits(maxCostUsd, "cap");
+    this.maxCostUsd = maxCostUsd;
+    this.maxTotalTokens = maxTotalTokens;
+  }
+
+  get consumed() {
+    return {
+      tokens: this.chargedTokens,
+      usd: this.unknownUsd ? undefined : unitsToUsd(this.chargedUnits),
+    };
+  }
+
+  check(q: Quote) {
+    if (
+      !tokens(q.input) ||
+      !tokens(q.output) ||
+      !q.output ||
+      (q.usd !== undefined && !amount(q.usd))
+    )
+      return "invalid-quote";
+    if (this.maxCostUsd !== undefined && q.usd === undefined)
+      return "unknown-price";
+    if (
+      this.maxTotalTokens !== undefined &&
+      this.chargedTokens + q.input + q.output > this.maxTotalTokens
+    )
+      return "token-budget";
+    if (
+      this.capUnits !== undefined &&
+      this.chargedUnits + moneyUnits(q.usd!) > this.capUnits
+    )
+      return "cost-budget";
+  }
+
+  reconcile(q: Quote, receipt: Receipt, uncertain: boolean) {
+    const count = (actual: number | undefined, reserved: number) =>
+      actual === undefined || !tokens(actual)
+        ? reserved
+        : uncertain
+          ? Math.max(actual, reserved)
+          : actual;
+    const input = count(receipt.usage?.input, q.input);
+    const output = count(receipt.usage?.output, q.output);
+    const actual = receipt.cost?.usd;
+    const usd =
+      actual === undefined || !amount(actual)
+        ? q.usd
+        : uncertain
+          ? q.usd === undefined
+            ? undefined
+            : Math.max(actual, q.usd)
+          : actual;
+    if (actual !== undefined && amount(actual))
+      this.observedUnits += moneyUnits(actual);
+    else if (q.usd !== 0) this.partialReceipts = true;
+    this.chargedTokens += input + output;
+    if (usd === undefined) this.unknownUsd = true;
+    else this.chargedUnits += moneyUnits(usd);
+    return {
+      input,
+      output,
+      usd: usd === undefined ? undefined : unitsToUsd(moneyUnits(usd)),
+    }; // allowance consumed; raw receipt stays on the attempt
+  }
+}

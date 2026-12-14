@@ -1,0 +1,4 @@
+SKU-AB_42 v2.4.0 cache capacity is 1000 entries.
+SKU-AB_42 v2.4.0 cache entries expire after 60 seconds.
+SKU-AB_42 v2.4.0 removes the least recently used entry when the cache overflows.
+SKU-AB_42 v2.4.0 must never cache authentication errors.

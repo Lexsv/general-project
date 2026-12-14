@@ -1,0 +1,1585 @@
+[
+  {
+    "id": "cache.01",
+    "question": "Remember my goal is to deploy SKU-AB_42 v2.4.0. Keep latency <30 ms and never cache authentication errors.",
+    "recordedHttp": 422,
+    "entries": [
+      {
+        "attempt": 0,
+        "proposal": {
+          "version": 1,
+          "facts": [],
+          "topic": {
+            "kind": "write",
+            "updates": [
+              {
+                "target": {
+                  "kind": "new",
+                  "description": "deploy SKU-AB_42 v2.4.0",
+                  "tags": [],
+                  "mention": {
+                    "source": "current",
+                    "quote": "Remember my goal is to deploy SKU-AB_42 v2.4.0."
+                  }
+                },
+                "edits": [
+                  {
+                    "kind": "set",
+                    "field": "latency_requirement",
+                    "value": "Keep latency <30 ms",
+                    "evidence": {
+                      "source": "current",
+                      "quote": "Keep latency <30 ms"
+                    }
+                  },
+                  {
+                    "kind": "set",
+                    "field": "authentication_error_caching_requirement",
+                    "value": "never cache authentication errors",
+                    "evidence": {
+                      "source": "current",
+                      "quote": "never cache authentication errors"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "context": "{}"
+      },
+      {
+        "attempt": 1,
+        "proposal": {
+          "version": 1,
+          "facts": [],
+          "topic": {
+            "kind": "write",
+            "updates": [
+              {
+                "target": {
+                  "kind": "new",
+                  "description": "deploy SKU-AB_42 v2.4.0",
+                  "tags": [],
+                  "mention": {
+                    "source": "current",
+                    "quote": "Remember my goal is to deploy SKU-AB_42 v2.4.0."
+                  }
+                },
+                "edits": [
+                  {
+                    "kind": "set",
+                    "field": "latency_requirement",
+                    "value": "Keep latency <30 ms",
+                    "evidence": {
+                      "source": "current",
+                      "quote": "Keep latency <30 ms"
+                    }
+                  },
+                  {
+                    "kind": "set",
+                    "field": "authentication_error_caching_requirement",
+                    "value": "never cache authentication errors",
+                    "evidence": {
+                      "source": "current",
+                      "quote": "never cache authentication errors"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "context": "{}"
+      }
+    ],
+    "before": {
+      "revision": 0,
+      "data": null
+    }
+  },
+  {
+    "id": "cache.06",
+    "question": "And if it overflows?",
+    "recordedHttp": 200,
+    "entries": [
+      {
+        "attempt": 0,
+        "proposal": {
+          "version": 1,
+          "facts": [],
+          "topic": {
+            "kind": "recall",
+            "quote": "evicts the least recently used entry when the cache overflows"
+          }
+        },
+        "context": "{}"
+      }
+    ],
+    "before": {
+      "revision": 4,
+      "data": {
+        "covered": [],
+        "summary": "",
+        "facts": [],
+        "short": [
+          {
+            "id": "0053d47b-d98a-464a-8be1-78acddbf49a6",
+            "sourceIds": [
+              "user-0053d47b-d98a-464a-8be1-78acddbf49a6"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "Describe SKU-AB_42 v2.4.0 cache eviction policy."
+              },
+              {
+                "role": "assistant",
+                "content": "SKU-AB_42 v2.4.0 supports up to 1000 cache entries, expires entries after 60 seconds, and evicts the least recently used entry when the cache overflows. Authentication errors must never be cached. [S1]"
+              }
+            ]
+          },
+          {
+            "id": "641d24f6-ce84-40df-a196-54056f21c162",
+            "sourceIds": [
+              "user-641d24f6-ce84-40df-a196-54056f21c162"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "How many entries can it hold?"
+              },
+              {
+                "role": "assistant",
+                "content": "It can hold 1000 entries. [S1]"
+              }
+            ]
+          },
+          {
+            "id": "5997f181-665c-4ae0-8396-d34e40012bdc",
+            "sourceIds": [
+              "user-5997f181-665c-4ae0-8396-d34e40012bdc"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "What about its expiry?"
+              },
+              {
+                "role": "assistant",
+                "content": "Cache entries expire after 60 seconds. [S1]"
+              }
+            ]
+          },
+          {
+            "id": "current:user-536d2f43-49d3-4b47-952b-fff9d7b7bec8",
+            "messages": [
+              {
+                "role": "user",
+                "content": "Explain that limit with the exact quotation."
+              },
+              {
+                "role": "assistant",
+                "content": "The cache can hold 1000 entries. [S1]"
+              }
+            ]
+          }
+        ],
+        "buffer": [],
+        "extracted": [
+          "user-0053d47b-d98a-464a-8be1-78acddbf49a6",
+          "user-641d24f6-ce84-40df-a196-54056f21c162",
+          "user-5997f181-665c-4ae0-8396-d34e40012bdc",
+          "user-536d2f43-49d3-4b47-952b-fff9d7b7bec8"
+        ]
+      }
+    }
+  },
+  {
+    "id": "cache.08",
+    "question": "Remember the target version is now v2.5.0, replacing v2.4.0.",
+    "recordedHttp": 200,
+    "entries": [
+      {
+        "attempt": 0,
+        "proposal": {
+          "version": 1,
+          "facts": [],
+          "topic": {
+            "kind": "write",
+            "updates": [
+              {
+                "target": {
+                  "kind": "new",
+                  "description": "SKU-AB_42",
+                  "tags": [],
+                  "mention": {
+                    "source": "current",
+                    "quote": "Remember the target version is now v2.5.0, replacing v2.4.0."
+                  }
+                },
+                "edits": [
+                  {
+                    "kind": "set",
+                    "field": "version",
+                    "value": "v2.5.0",
+                    "evidence": {
+                      "source": "current",
+                      "quote": "Remember the target version is now v2.5.0, replacing v2.4.0."
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "context": "{}"
+      },
+      {
+        "attempt": 1,
+        "proposal": {
+          "version": 1,
+          "facts": [],
+          "topic": {
+            "kind": "clarify",
+            "intent": "write",
+            "question": "Which topic should have its target version updated to v2.5.0—SKU-AB_42, or another topic?"
+          }
+        },
+        "context": "{}"
+      }
+    ],
+    "before": {
+      "revision": 6,
+      "data": {
+        "covered": [],
+        "summary": "",
+        "facts": [],
+        "short": [
+          {
+            "id": "0053d47b-d98a-464a-8be1-78acddbf49a6",
+            "sourceIds": [
+              "user-0053d47b-d98a-464a-8be1-78acddbf49a6"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "Describe SKU-AB_42 v2.4.0 cache eviction policy."
+              },
+              {
+                "role": "assistant",
+                "content": "SKU-AB_42 v2.4.0 supports up to 1000 cache entries, expires entries after 60 seconds, and evicts the least recently used entry when the cache overflows. Authentication errors must never be cached. [S1]"
+              }
+            ]
+          },
+          {
+            "id": "641d24f6-ce84-40df-a196-54056f21c162",
+            "sourceIds": [
+              "user-641d24f6-ce84-40df-a196-54056f21c162"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "How many entries can it hold?"
+              },
+              {
+                "role": "assistant",
+                "content": "It can hold 1000 entries. [S1]"
+              }
+            ]
+          },
+          {
+            "id": "5997f181-665c-4ae0-8396-d34e40012bdc",
+            "sourceIds": [
+              "user-5997f181-665c-4ae0-8396-d34e40012bdc"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "What about its expiry?"
+              },
+              {
+                "role": "assistant",
+                "content": "Cache entries expire after 60 seconds. [S1]"
+              }
+            ]
+          },
+          {
+            "id": "536d2f43-49d3-4b47-952b-fff9d7b7bec8",
+            "sourceIds": [
+              "user-536d2f43-49d3-4b47-952b-fff9d7b7bec8"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "Explain that limit with the exact quotation."
+              },
+              {
+                "role": "assistant",
+                "content": "The cache can hold 1000 entries. [S1]"
+              }
+            ]
+          },
+          {
+            "id": "cbeef69b-dfb0-475d-bcb6-8f70e15e897a",
+            "sourceIds": [
+              "user-cbeef69b-dfb0-475d-bcb6-8f70e15e897a"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "And if it overflows?"
+              },
+              {
+                "role": "assistant",
+                "content": "When the cache overflows, it removes the least recently used entry. [S1]"
+              }
+            ]
+          },
+          {
+            "id": "current:user-991db42e-0a08-4b15-9c8d-098e7c181a78",
+            "messages": [
+              {
+                "role": "user",
+                "content": "Compare those rules with my deployment goal."
+              },
+              {
+                "role": "assistant",
+                "content": "The deployment goal requires measured latency below 30 ms, but the cache rules describe capacity, expiry, overflow behavior, and authentication-error handling; cache settings alone do not prove that latency goal. [S1] The cache holds 1000 entries, entries expire after 60 seconds, and overflow evicts the least recently used entry. [S2] Authentication errors are never cached. [S2]"
+              }
+            ]
+          }
+        ],
+        "buffer": [],
+        "extracted": [
+          "user-0053d47b-d98a-464a-8be1-78acddbf49a6",
+          "user-641d24f6-ce84-40df-a196-54056f21c162",
+          "user-5997f181-665c-4ae0-8396-d34e40012bdc",
+          "user-536d2f43-49d3-4b47-952b-fff9d7b7bec8",
+          "user-cbeef69b-dfb0-475d-bcb6-8f70e15e897a",
+          "user-991db42e-0a08-4b15-9c8d-098e7c181a78"
+        ]
+      }
+    }
+  },
+  {
+    "id": "cache.09",
+    "question": "Find \"connection reset\" handling with delay <30ms.",
+    "recordedHttp": 422,
+    "entries": [
+      {
+        "attempt": 0,
+        "proposal": {
+          "version": 1,
+          "facts": [],
+          "topic": {
+            "kind": "lookup_catalog"
+          }
+        },
+        "context": "{\"pending\": {\"intent\": \"write\", \"question\": \"Which topic should have its target version updated to v2.5.0\\u2014SKU-AB_42, or another topic?\", \"text\": \"Remember the target version is now v2.5.0, replacing v2.4.0.\", \"source\": {\"id\": \"user-ad0a7351-f2f1-4c1f-8a22-0c3f8e7b7c37\", \"at\": 1796507323799, \"order\": 13}}}"
+      },
+      {
+        "attempt": 1,
+        "proposal": {
+          "version": 1,
+          "facts": [],
+          "topic": {
+            "kind": "read",
+            "purpose": "answer",
+            "queries": [
+              {
+                "card": "connection reset",
+                "field": "handling",
+                "selector": {
+                  "kind": "current"
+                }
+              }
+            ]
+          }
+        },
+        "context": "{\"pending\": {\"intent\": \"write\", \"question\": \"Which topic should have its target version updated to v2.5.0\\u2014SKU-AB_42, or another topic?\", \"text\": \"Remember the target version is now v2.5.0, replacing v2.4.0.\", \"source\": {\"id\": \"user-ad0a7351-f2f1-4c1f-8a22-0c3f8e7b7c37\", \"at\": 1796507323799, \"order\": 13}}}"
+      }
+    ],
+    "before": {
+      "revision": 7,
+      "data": {
+        "covered": [],
+        "summary": "",
+        "facts": [],
+        "short": [
+          {
+            "id": "0053d47b-d98a-464a-8be1-78acddbf49a6",
+            "sourceIds": [
+              "user-0053d47b-d98a-464a-8be1-78acddbf49a6"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "Describe SKU-AB_42 v2.4.0 cache eviction policy."
+              },
+              {
+                "role": "assistant",
+                "content": "SKU-AB_42 v2.4.0 supports up to 1000 cache entries, expires entries after 60 seconds, and evicts the least recently used entry when the cache overflows. Authentication errors must never be cached. [S1]"
+              }
+            ]
+          },
+          {
+            "id": "641d24f6-ce84-40df-a196-54056f21c162",
+            "sourceIds": [
+              "user-641d24f6-ce84-40df-a196-54056f21c162"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "How many entries can it hold?"
+              },
+              {
+                "role": "assistant",
+                "content": "It can hold 1000 entries. [S1]"
+              }
+            ]
+          },
+          {
+            "id": "5997f181-665c-4ae0-8396-d34e40012bdc",
+            "sourceIds": [
+              "user-5997f181-665c-4ae0-8396-d34e40012bdc"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "What about its expiry?"
+              },
+              {
+                "role": "assistant",
+                "content": "Cache entries expire after 60 seconds. [S1]"
+              }
+            ]
+          },
+          {
+            "id": "536d2f43-49d3-4b47-952b-fff9d7b7bec8",
+            "sourceIds": [
+              "user-536d2f43-49d3-4b47-952b-fff9d7b7bec8"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "Explain that limit with the exact quotation."
+              },
+              {
+                "role": "assistant",
+                "content": "The cache can hold 1000 entries. [S1]"
+              }
+            ]
+          },
+          {
+            "id": "cbeef69b-dfb0-475d-bcb6-8f70e15e897a",
+            "sourceIds": [
+              "user-cbeef69b-dfb0-475d-bcb6-8f70e15e897a"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "And if it overflows?"
+              },
+              {
+                "role": "assistant",
+                "content": "When the cache overflows, it removes the least recently used entry. [S1]"
+              }
+            ]
+          },
+          {
+            "id": "991db42e-0a08-4b15-9c8d-098e7c181a78",
+            "sourceIds": [
+              "user-991db42e-0a08-4b15-9c8d-098e7c181a78"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "Compare those rules with my deployment goal."
+              },
+              {
+                "role": "assistant",
+                "content": "The deployment goal requires measured latency below 30 ms, but the cache rules describe capacity, expiry, overflow behavior, and authentication-error handling; cache settings alone do not prove that latency goal. [S1] The cache holds 1000 entries, entries expire after 60 seconds, and overflow evicts the least recently used entry. [S2] Authentication errors are never cached. [S2]"
+              }
+            ]
+          },
+          {
+            "id": "current:user-ad0a7351-f2f1-4c1f-8a22-0c3f8e7b7c37",
+            "messages": [
+              {
+                "role": "user",
+                "content": "Remember the target version is now v2.5.0, replacing v2.4.0."
+              },
+              {
+                "role": "assistant",
+                "content": "Which topic should have its target version updated to **v2.5.0**—**SKU-AB_42**, or another topic?"
+              }
+            ]
+          }
+        ],
+        "buffer": [],
+        "extracted": [
+          "user-0053d47b-d98a-464a-8be1-78acddbf49a6",
+          "user-641d24f6-ce84-40df-a196-54056f21c162",
+          "user-5997f181-665c-4ae0-8396-d34e40012bdc",
+          "user-536d2f43-49d3-4b47-952b-fff9d7b7bec8",
+          "user-cbeef69b-dfb0-475d-bcb6-8f70e15e897a",
+          "user-991db42e-0a08-4b15-9c8d-098e7c181a78",
+          "user-ad0a7351-f2f1-4c1f-8a22-0c3f8e7b7c37"
+        ],
+        "catalog": {
+          "cards": [],
+          "pending": {
+            "intent": "write",
+            "question": "Which topic should have its target version updated to v2.5.0—SKU-AB_42, or another topic?",
+            "text": "Remember the target version is now v2.5.0, replacing v2.4.0.",
+            "source": {
+              "id": "user-ad0a7351-f2f1-4c1f-8a22-0c3f8e7b7c37",
+              "at": 1796507323799,
+              "order": 13
+            }
+          },
+          "last": {
+            "id": "user-ad0a7351-f2f1-4c1f-8a22-0c3f8e7b7c37",
+            "at": 1796507323799,
+            "order": 13
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "retention.01",
+    "question": "Remember our goal is to prepare an ERR-42 retention audit. Never recommend retrying authentication failures.",
+    "recordedHttp": 422,
+    "entries": [
+      {
+        "attempt": 0,
+        "proposal": {
+          "version": 1,
+          "facts": [],
+          "topic": {
+            "kind": "write",
+            "updates": [
+              {
+                "target": {
+                  "kind": "new",
+                  "description": "prepare an ERR-42 retention audit",
+                  "tags": [
+                    "ERR-42",
+                    "retention audit"
+                  ],
+                  "mention": {
+                    "source": "current",
+                    "quote": "Remember our goal is to prepare an ERR-42 retention audit."
+                  }
+                },
+                "edits": [
+                  {
+                    "kind": "set",
+                    "field": "requirement",
+                    "value": "Never recommend retrying authentication failures.",
+                    "evidence": {
+                      "source": "current",
+                      "quote": "Never recommend retrying authentication failures."
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "context": "{}"
+      },
+      {
+        "attempt": 1,
+        "proposal": {
+          "version": 1,
+          "facts": [],
+          "topic": {
+            "kind": "write",
+            "updates": [
+              {
+                "target": {
+                  "kind": "new",
+                  "description": "prepare an ERR-42 retention audit",
+                  "tags": [
+                    "ERR-42",
+                    "retention audit"
+                  ],
+                  "mention": {
+                    "source": "current",
+                    "quote": "Remember our goal is to prepare an ERR-42 retention audit."
+                  }
+                },
+                "edits": [
+                  {
+                    "kind": "set",
+                    "field": "requirement",
+                    "value": "Never recommend retrying authentication failures.",
+                    "evidence": {
+                      "source": "current",
+                      "quote": "Never recommend retrying authentication failures."
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "context": "{}"
+      }
+    ],
+    "before": {
+      "revision": 0,
+      "data": null
+    }
+  },
+  {
+    "id": "retention.04",
+    "question": "And after closure?",
+    "recordedHttp": 200,
+    "entries": [
+      {
+        "attempt": 0,
+        "proposal": {
+          "version": 1,
+          "facts": [],
+          "topic": {
+            "kind": "recall",
+            "quote": "ERR-42 production logs must remain available for 30 days after closure."
+          }
+        },
+        "context": "{}"
+      }
+    ],
+    "before": {
+      "revision": 2,
+      "data": {
+        "covered": [],
+        "summary": "",
+        "facts": [],
+        "short": [
+          {
+            "id": "97bb95e8-bbdf-4acb-84dd-c6621d89817e",
+            "sourceIds": [
+              "user-97bb95e8-bbdf-4acb-84dd-c6621d89817e"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "Describe ERR-42 log retention after closure."
+              },
+              {
+                "role": "assistant",
+                "content": "After closure, ERR-42 production logs must remain available for 30 days. Archived records may be kept offline only if an audit copy remains available for those 30 days. Compliance requires demonstrating production-log availability; archive status alone is insufficient. [S1]"
+              }
+            ]
+          },
+          {
+            "id": "current:user-bf6e3e86-8c96-41d1-bbab-166491c794ba",
+            "messages": [
+              {
+                "role": "user",
+                "content": "How long must those logs remain available?"
+              },
+              {
+                "role": "assistant",
+                "content": "ERR-42 production logs must remain available for 30 days after closure. [S1]"
+              }
+            ]
+          }
+        ],
+        "buffer": [],
+        "extracted": [
+          "user-97bb95e8-bbdf-4acb-84dd-c6621d89817e",
+          "user-bf6e3e86-8c96-41d1-bbab-166491c794ba"
+        ]
+      }
+    }
+  },
+  {
+    "id": "retention.08",
+    "question": "Remember the audit covers production only, not staging.",
+    "recordedHttp": 422,
+    "entries": [
+      {
+        "attempt": 0,
+        "proposal": {
+          "version": 1,
+          "facts": [],
+          "topic": {
+            "kind": "write",
+            "updates": [
+              {
+                "target": {
+                  "kind": "new",
+                  "description": "Audit",
+                  "tags": [
+                    "audit"
+                  ],
+                  "mention": {
+                    "source": "current",
+                    "quote": "the audit"
+                  }
+                },
+                "edits": [
+                  {
+                    "kind": "set",
+                    "field": "scope",
+                    "value": "production only, not staging",
+                    "evidence": {
+                      "source": "current",
+                      "quote": "Remember the audit covers production only, not staging."
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "context": "{}"
+      },
+      {
+        "attempt": 1,
+        "proposal": {
+          "version": 1,
+          "facts": [],
+          "topic": {
+            "kind": "write",
+            "updates": [
+              {
+                "target": {
+                  "kind": "new",
+                  "description": "Audit",
+                  "tags": [
+                    "audit"
+                  ],
+                  "mention": {
+                    "source": "current",
+                    "quote": "Remember the audit covers production only, not staging."
+                  }
+                },
+                "edits": [
+                  {
+                    "kind": "set",
+                    "field": "scope",
+                    "value": "production only, not staging",
+                    "evidence": {
+                      "source": "current",
+                      "quote": "Remember the audit covers production only, not staging."
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "context": "{}"
+      }
+    ],
+    "before": {
+      "revision": 6,
+      "data": {
+        "covered": [],
+        "summary": "",
+        "facts": [],
+        "short": [
+          {
+            "id": "97bb95e8-bbdf-4acb-84dd-c6621d89817e",
+            "sourceIds": [
+              "user-97bb95e8-bbdf-4acb-84dd-c6621d89817e"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "Describe ERR-42 log retention after closure."
+              },
+              {
+                "role": "assistant",
+                "content": "After closure, ERR-42 production logs must remain available for 30 days. Archived records may be kept offline only if an audit copy remains available for those 30 days. Compliance requires demonstrating production-log availability; archive status alone is insufficient. [S1]"
+              }
+            ]
+          },
+          {
+            "id": "bf6e3e86-8c96-41d1-bbab-166491c794ba",
+            "sourceIds": [
+              "user-bf6e3e86-8c96-41d1-bbab-166491c794ba"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "How long must those logs remain available?"
+              },
+              {
+                "role": "assistant",
+                "content": "ERR-42 production logs must remain available for 30 days after closure. [S1]"
+              }
+            ]
+          },
+          {
+            "id": "5454fd39-b76f-4261-814e-356208ceb2fb",
+            "sourceIds": [
+              "user-5454fd39-b76f-4261-814e-356208ceb2fb"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "And after closure?"
+              },
+              {
+                "role": "assistant",
+                "content": "After closure, ERR-42 production logs must remain available for 30 days. [S1]"
+              }
+            ]
+          },
+          {
+            "id": "ef8f2233-01c3-44cb-8bbf-77e745e018c7",
+            "sourceIds": [
+              "user-ef8f2233-01c3-44cb-8bbf-77e745e018c7"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "Quote its exact requirement."
+              },
+              {
+                "role": "assistant",
+                "content": "The exact requirement is: “ERR-42 production logs must remain available for 30 days after closure.” [S1]"
+              }
+            ]
+          },
+          {
+            "id": "13b2898e-10e5-417e-8e67-16bc99d0bbbd",
+            "sourceIds": [
+              "user-13b2898e-10e5-417e-8e67-16bc99d0bbbd"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "What about its exception for archived records?"
+              },
+              {
+                "role": "assistant",
+                "content": "Archived ERR-42 records may be kept offline after closure if an audit copy remains available for 30 days. [S1]"
+              }
+            ]
+          },
+          {
+            "id": "current:user-83d21ddb-d715-4c77-a8b7-3feb73f3bcf4",
+            "messages": [
+              {
+                "role": "user",
+                "content": "Does that change the audit conclusion?"
+              },
+              {
+                "role": "assistant",
+                "content": "No. The archived-record exception does not change the audit conclusion: the audit passes only when production-log availability is demonstrated; archive status alone is insufficient. [S1]"
+              }
+            ]
+          }
+        ],
+        "buffer": [],
+        "extracted": [
+          "user-97bb95e8-bbdf-4acb-84dd-c6621d89817e",
+          "user-bf6e3e86-8c96-41d1-bbab-166491c794ba",
+          "user-5454fd39-b76f-4261-814e-356208ceb2fb",
+          "user-ef8f2233-01c3-44cb-8bbf-77e745e018c7",
+          "user-13b2898e-10e5-417e-8e67-16bc99d0bbbd",
+          "user-83d21ddb-d715-4c77-a8b7-3feb73f3bcf4"
+        ]
+      }
+    }
+  },
+  {
+    "id": "ru-cache.01",
+    "question": "Запомни: моя цель — проверить настройки кеша сервиса «Маяк». Ограничение: только production, не testing.",
+    "recordedHttp": 422,
+    "entries": [
+      {
+        "attempt": 0,
+        "proposal": {
+          "version": 1,
+          "facts": [],
+          "topic": {
+            "kind": "write",
+            "updates": [
+              {
+                "target": {
+                  "kind": "new",
+                  "description": "проверить настройки кеша сервиса «Маяк»",
+                  "tags": [],
+                  "mention": {
+                    "source": "current",
+                    "quote": "моя цель — проверить настройки кеша сервиса «Маяк»"
+                  }
+                },
+                "edits": [
+                  {
+                    "kind": "set",
+                    "field": "scope",
+                    "value": "только production, не testing.",
+                    "evidence": {
+                      "source": "current",
+                      "quote": "Ограничение: только production, не testing."
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "context": "{}"
+      },
+      {
+        "attempt": 1,
+        "proposal": {
+          "version": 1,
+          "facts": [],
+          "topic": {
+            "kind": "write",
+            "updates": [
+              {
+                "target": {
+                  "kind": "new",
+                  "description": "проверить настройки кеша сервиса «Маяк»",
+                  "tags": [],
+                  "mention": {
+                    "source": "current",
+                    "quote": "моя цель — проверить настройки кеша сервиса «Маяк»"
+                  }
+                },
+                "edits": [
+                  {
+                    "kind": "set",
+                    "field": "scope",
+                    "value": "только production, не testing",
+                    "evidence": {
+                      "source": "current",
+                      "quote": "Ограничение: только production, не testing."
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "context": "{}"
+      }
+    ],
+    "before": {
+      "revision": 0,
+      "data": null
+    }
+  },
+  {
+    "id": "ru-cache.04",
+    "question": "А через какое время они удаляются?",
+    "recordedHttp": 200,
+    "entries": [
+      {
+        "attempt": 0,
+        "proposal": {
+          "version": 1,
+          "facts": [],
+          "topic": {
+            "kind": "recall",
+            "quote": "Записи удаляются через 180 секунд после записи."
+          }
+        },
+        "context": "{}"
+      }
+    ],
+    "before": {
+      "revision": 2,
+      "data": {
+        "covered": [],
+        "summary": "",
+        "facts": [],
+        "short": [
+          {
+            "id": "3333d0db-b3aa-48eb-b5ae-51707d9057d0",
+            "sourceIds": [
+              "user-3333d0db-b3aa-48eb-b5ae-51707d9057d0"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "Как работает кеширование в сервисе «Маяк» в production?"
+              },
+              {
+                "role": "assistant",
+                "content": "В production сервис «Маяк» использует кеш ёмкостью 12000 записей; записи удаляются через 180 секунд после записи [S2]. Эти параметры задаются переменными `CACHE_MAX_ENTRIES=12000` и `CACHE_TTL_SECONDS=180` [S2]. При переполнении применяется политика LRU: удаляется запись, к которой дольше всего не обращались [S2]. Увеличение TTL продлевает хранение данных, но повышает риск их устаревания [S2]. Ошибки аутентификации кешировать запрещено [S2]. Профиль production выбирается через `APP_ENV=production`, а после изменения конфигурации нужно перезапустить экземпляр сервиса [S1]."
+              }
+            ]
+          },
+          {
+            "id": "current:user-b3ca9761-317e-405c-9797-fd63368e787c",
+            "messages": [
+              {
+                "role": "user",
+                "content": "А сколько записей он вмещает?"
+              },
+              {
+                "role": "assistant",
+                "content": "В production кеш вмещает 12000 записей [S1]."
+              }
+            ]
+          }
+        ],
+        "buffer": [],
+        "extracted": [
+          "user-3333d0db-b3aa-48eb-b5ae-51707d9057d0",
+          "user-b3ca9761-317e-405c-9797-fd63368e787c"
+        ]
+      }
+    }
+  },
+  {
+    "id": "ru-cache.06",
+    "question": "А если увеличить это значение?",
+    "recordedHttp": 200,
+    "entries": [
+      {
+        "attempt": 0,
+        "proposal": {
+          "version": 1,
+          "facts": [],
+          "topic": {
+            "kind": "clarify",
+            "intent": "read",
+            "question": "Какое именно значение вы хотите увеличить: `CACHE_MAX_ENTRIES` (ёмкость кеша) или `CACHE_TTL_SECONDS` (время хранения записей)?"
+          }
+        },
+        "context": "{}"
+      }
+    ],
+    "before": {
+      "revision": 4,
+      "data": {
+        "covered": [],
+        "summary": "",
+        "facts": [],
+        "short": [
+          {
+            "id": "3333d0db-b3aa-48eb-b5ae-51707d9057d0",
+            "sourceIds": [
+              "user-3333d0db-b3aa-48eb-b5ae-51707d9057d0"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "Как работает кеширование в сервисе «Маяк» в production?"
+              },
+              {
+                "role": "assistant",
+                "content": "В production сервис «Маяк» использует кеш ёмкостью 12000 записей; записи удаляются через 180 секунд после записи [S2]. Эти параметры задаются переменными `CACHE_MAX_ENTRIES=12000` и `CACHE_TTL_SECONDS=180` [S2]. При переполнении применяется политика LRU: удаляется запись, к которой дольше всего не обращались [S2]. Увеличение TTL продлевает хранение данных, но повышает риск их устаревания [S2]. Ошибки аутентификации кешировать запрещено [S2]. Профиль production выбирается через `APP_ENV=production`, а после изменения конфигурации нужно перезапустить экземпляр сервиса [S1]."
+              }
+            ]
+          },
+          {
+            "id": "b3ca9761-317e-405c-9797-fd63368e787c",
+            "sourceIds": [
+              "user-b3ca9761-317e-405c-9797-fd63368e787c"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "А сколько записей он вмещает?"
+              },
+              {
+                "role": "assistant",
+                "content": "В production кеш вмещает 12000 записей [S1]."
+              }
+            ]
+          },
+          {
+            "id": "67c32ab3-253e-4263-966e-7335d03dd2ca",
+            "sourceIds": [
+              "user-67c32ab3-253e-4263-966e-7335d03dd2ca"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "А через какое время они удаляются?"
+              },
+              {
+                "role": "assistant",
+                "content": "В production записи кеша удаляются через 180 секунд после записи [S1]."
+              }
+            ]
+          },
+          {
+            "id": "current:user-80902150-8852-4138-903b-127b426e4eb0",
+            "messages": [
+              {
+                "role": "user",
+                "content": "А как это настроить?"
+              },
+              {
+                "role": "assistant",
+                "content": "Для production задайте `APP_ENV=production`, `CACHE_MAX_ENTRIES=12000` и `CACHE_TTL_SECONDS=180`, затем перезапустите экземпляр сервиса [S1][S2]. При переполнении кеш использует политику LRU [S2]."
+              }
+            ]
+          }
+        ],
+        "buffer": [],
+        "extracted": [
+          "user-3333d0db-b3aa-48eb-b5ae-51707d9057d0",
+          "user-b3ca9761-317e-405c-9797-fd63368e787c",
+          "user-67c32ab3-253e-4263-966e-7335d03dd2ca",
+          "user-80902150-8852-4138-903b-127b426e4eb0"
+        ]
+      }
+    }
+  },
+  {
+    "id": "ru-cache.08",
+    "question": "Запомни: теперь проверка охватывает только testing, не production.",
+    "recordedHttp": 422,
+    "entries": [
+      {
+        "attempt": 0,
+        "proposal": {
+          "version": 1,
+          "facts": [],
+          "topic": {
+            "kind": "write",
+            "updates": [
+              {
+                "target": {
+                  "kind": "new",
+                  "description": "Проверка",
+                  "tags": [],
+                  "mention": {
+                    "source": "current",
+                    "quote": "Запомни: теперь проверка охватывает только testing, не production."
+                  }
+                },
+                "edits": [
+                  {
+                    "kind": "set",
+                    "field": "scope",
+                    "value": "только testing, не production",
+                    "evidence": {
+                      "source": "current",
+                      "quote": "Запомни: теперь проверка охватывает только testing, не production."
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "context": "{}"
+      },
+      {
+        "attempt": 1,
+        "proposal": {
+          "version": 1,
+          "facts": [],
+          "topic": {
+            "kind": "write",
+            "updates": [
+              {
+                "target": {
+                  "kind": "new",
+                  "description": "Проверка",
+                  "tags": [],
+                  "mention": {
+                    "source": "current",
+                    "quote": "Запомни: теперь проверка охватывает только testing, не production."
+                  }
+                },
+                "edits": [
+                  {
+                    "kind": "set",
+                    "field": "scope",
+                    "value": "теперь проверка охватывает только testing, не production",
+                    "evidence": {
+                      "source": "current",
+                      "quote": "Запомни: теперь проверка охватывает только testing, не production."
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "context": "{}"
+      }
+    ],
+    "before": {
+      "revision": 6,
+      "data": {
+        "covered": [],
+        "summary": "",
+        "facts": [],
+        "short": [
+          {
+            "id": "3333d0db-b3aa-48eb-b5ae-51707d9057d0",
+            "sourceIds": [
+              "user-3333d0db-b3aa-48eb-b5ae-51707d9057d0"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "Как работает кеширование в сервисе «Маяк» в production?"
+              },
+              {
+                "role": "assistant",
+                "content": "В production сервис «Маяк» использует кеш ёмкостью 12000 записей; записи удаляются через 180 секунд после записи [S2]. Эти параметры задаются переменными `CACHE_MAX_ENTRIES=12000` и `CACHE_TTL_SECONDS=180` [S2]. При переполнении применяется политика LRU: удаляется запись, к которой дольше всего не обращались [S2]. Увеличение TTL продлевает хранение данных, но повышает риск их устаревания [S2]. Ошибки аутентификации кешировать запрещено [S2]. Профиль production выбирается через `APP_ENV=production`, а после изменения конфигурации нужно перезапустить экземпляр сервиса [S1]."
+              }
+            ]
+          },
+          {
+            "id": "b3ca9761-317e-405c-9797-fd63368e787c",
+            "sourceIds": [
+              "user-b3ca9761-317e-405c-9797-fd63368e787c"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "А сколько записей он вмещает?"
+              },
+              {
+                "role": "assistant",
+                "content": "В production кеш вмещает 12000 записей [S1]."
+              }
+            ]
+          },
+          {
+            "id": "67c32ab3-253e-4263-966e-7335d03dd2ca",
+            "sourceIds": [
+              "user-67c32ab3-253e-4263-966e-7335d03dd2ca"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "А через какое время они удаляются?"
+              },
+              {
+                "role": "assistant",
+                "content": "В production записи кеша удаляются через 180 секунд после записи [S1]."
+              }
+            ]
+          },
+          {
+            "id": "80902150-8852-4138-903b-127b426e4eb0",
+            "sourceIds": [
+              "user-80902150-8852-4138-903b-127b426e4eb0"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "А как это настроить?"
+              },
+              {
+                "role": "assistant",
+                "content": "Для production задайте `APP_ENV=production`, `CACHE_MAX_ENTRIES=12000` и `CACHE_TTL_SECONDS=180`, затем перезапустите экземпляр сервиса [S1][S2]. При переполнении кеш использует политику LRU [S2]."
+              }
+            ]
+          },
+          {
+            "id": "8a9b011a-9c54-43ac-a0cd-ed248d162134",
+            "sourceIds": [
+              "user-8a9b011a-9c54-43ac-a0cd-ed248d162134"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "А если увеличить это значение?"
+              },
+              {
+                "role": "assistant",
+                "content": "Please clarify what your question refers to."
+              }
+            ]
+          },
+          {
+            "id": "current:user-66680e19-fb3b-4a97-bc94-034599e3942b",
+            "messages": [
+              {
+                "role": "user",
+                "content": "Где это описано?"
+              },
+              {
+                "role": "assistant",
+                "content": "Please clarify what your question refers to."
+              }
+            ]
+          }
+        ],
+        "buffer": [],
+        "extracted": [
+          "user-3333d0db-b3aa-48eb-b5ae-51707d9057d0",
+          "user-b3ca9761-317e-405c-9797-fd63368e787c",
+          "user-67c32ab3-253e-4263-966e-7335d03dd2ca",
+          "user-80902150-8852-4138-903b-127b426e4eb0",
+          "user-8a9b011a-9c54-43ac-a0cd-ed248d162134",
+          "user-66680e19-fb3b-4a97-bc94-034599e3942b"
+        ],
+        "catalog": {
+          "cards": [],
+          "last": {
+            "id": "user-8a9b011a-9c54-43ac-a0cd-ed248d162134",
+            "at": 1796507313003,
+            "order": 9
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "ru-auth.01",
+    "question": "Запомни: моя цель — проверить аутентификацию сервиса «Маяк». Ограничение: не повторять запрос с тем же токеном после HTTP 401.",
+    "recordedHttp": 422,
+    "entries": [
+      {
+        "attempt": 0,
+        "proposal": {
+          "version": 1,
+          "facts": [],
+          "topic": {
+            "kind": "write",
+            "updates": [
+              {
+                "target": {
+                  "kind": "new",
+                  "description": "проверить аутентификацию сервиса «Маяк»",
+                  "tags": [],
+                  "mention": {
+                    "source": "current",
+                    "quote": "моя цель — проверить аутентификацию сервиса «Маяк»"
+                  }
+                },
+                "edits": [
+                  {
+                    "kind": "set",
+                    "field": "requirement",
+                    "value": "не повторять запрос с тем же токеном после HTTP 401",
+                    "evidence": {
+                      "source": "current",
+                      "quote": "Ограничение: не повторять запрос с тем же токеном после HTTP 401."
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "context": "{}"
+      },
+      {
+        "attempt": 1,
+        "proposal": {
+          "version": 1,
+          "facts": [],
+          "topic": {
+            "kind": "write",
+            "updates": [
+              {
+                "target": {
+                  "kind": "new",
+                  "description": "проверить аутентификацию сервиса «Маяк»",
+                  "tags": [],
+                  "mention": {
+                    "source": "current",
+                    "quote": "моя цель — проверить аутентификацию сервиса «Маяк»"
+                  }
+                },
+                "edits": [
+                  {
+                    "kind": "set",
+                    "field": "requirement",
+                    "value": "не повторять запрос с тем же токеном после HTTP 401",
+                    "evidence": {
+                      "source": "current",
+                      "quote": "Ограничение: не повторять запрос с тем же токеном после HTTP 401."
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "context": "{}"
+      }
+    ],
+    "before": {
+      "revision": 0,
+      "data": null
+    }
+  },
+  {
+    "id": "ru-auth.09",
+    "question": "Запомни дополнительное ограничение: проверка охватывает только testing, не production.",
+    "recordedHttp": 200,
+    "entries": [
+      {
+        "attempt": 0,
+        "proposal": {
+          "version": 1,
+          "facts": [],
+          "topic": {
+            "kind": "write",
+            "updates": [
+              {
+                "target": {
+                  "kind": "new",
+                  "description": "Проверка",
+                  "tags": [],
+                  "mention": {
+                    "source": "current",
+                    "quote": "Запомни дополнительное ограничение: проверка охватывает только testing, не production."
+                  }
+                },
+                "edits": [
+                  {
+                    "kind": "set",
+                    "field": "scope",
+                    "value": "проверка охватывает только testing, не production.",
+                    "evidence": {
+                      "source": "current",
+                      "quote": "проверка охватывает только testing, не production."
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "context": "{}"
+      }
+    ],
+    "before": {
+      "revision": 7,
+      "data": {
+        "covered": [],
+        "summary": "",
+        "facts": [],
+        "short": [
+          {
+            "id": "8c75881a-3644-451a-a573-bbdc458d4806",
+            "sourceIds": [
+              "user-8c75881a-3644-451a-a573-bbdc458d4806"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "Как работает аутентификация сервиса «Маяк»?"
+              },
+              {
+                "role": "assistant",
+                "content": "Клиент передаёт токен доступа в заголовке `Authorization` в формате `Bearer`. Срок действия токена — 900 секунд; он задаётся параметром `AUTH_TOKEN_TTL_SECONDS`. При HTTP 401 нужно обновить токен и заново пройти аутентификацию, не повторяя исходный запрос с тем же токеном. При HTTP 403 автоматические повторы запрещены. [S1]"
+              }
+            ]
+          },
+          {
+            "id": "54e4f80b-14c8-4e06-8d79-4c755f61869c",
+            "sourceIds": [
+              "user-54e4f80b-14c8-4e06-8d79-4c755f61869c"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "А сколько действует этот токен?"
+              },
+              {
+                "role": "assistant",
+                "content": "Токен действует 900 секунд, то есть 15 минут. [S1]"
+              }
+            ]
+          },
+          {
+            "id": "2e8abc86-b6e8-4210-9d8a-2881f64ead84",
+            "sourceIds": [
+              "user-2e8abc86-b6e8-4210-9d8a-2881f64ead84"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "А каким параметром это задаётся?"
+              },
+              {
+                "role": "assistant",
+                "content": "Срок действия токена задаётся параметром `AUTH_TOKEN_TTL_SECONDS`. [S1]"
+              }
+            ]
+          },
+          {
+            "id": "4a4c9cbb-e630-47aa-bf4d-0dc70b5e453d",
+            "sourceIds": [
+              "user-4a4c9cbb-e630-47aa-bf4d-0dc70b5e453d"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "А что делать, если он больше не принимается и приходит 401?"
+              },
+              {
+                "role": "assistant",
+                "content": "Обновите токен и заново пройдите аутентификацию. Не повторяйте исходный запрос с тем же токеном. [S1]"
+              }
+            ]
+          },
+          {
+            "id": "7212b355-ac56-47da-9559-1691333f428e",
+            "sourceIds": [
+              "user-7212b355-ac56-47da-9559-1691333f428e"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "Какова политика повторов при тайм-ауте в сервисе «Маяк»?"
+              },
+              {
+                "role": "assistant",
+                "content": "При тайм-ауте повторяются только идемпотентные операции. Разрешено максимум два повтора после исходного запроса, с интервалами ожидания 200 и 400 миллисекунд; число повторов задаётся параметром `RETRY_MAX_ATTEMPTS=2`. При HTTP 429 используйте `Retry-After`, если сервер его прислал. [S1]"
+              }
+            ]
+          },
+          {
+            "id": "a46a9302-01d7-4163-a989-3c5b5804a6b1",
+            "sourceIds": [
+              "user-a46a9302-01d7-4163-a989-3c5b5804a6b1"
+            ],
+            "messages": [
+              {
+                "role": "user",
+                "content": "А сколько их допускается?"
+              },
+              {
+                "role": "assistant",
+                "content": "Insufficient knowledge base context. Please clarify the question or provide a source containing the required evidence."
+              }
+            ]
+          },
+          {
+            "id": "current:user-2dbabd4a-0157-43bf-a9db-2802cf709abf",
+            "messages": [
+              {
+                "role": "user",
+                "content": "А какие между ними интервалы?"
+              },
+              {
+                "role": "assistant",
+                "content": "Интервалы ожидания перед повторами составляют 200 и 400 миллисекунд. [S1]"
+              }
+            ]
+          }
+        ],
+        "buffer": [],
+        "extracted": [
+          "user-8c75881a-3644-451a-a573-bbdc458d4806",
+          "user-54e4f80b-14c8-4e06-8d79-4c755f61869c",
+          "user-2e8abc86-b6e8-4210-9d8a-2881f64ead84",
+          "user-4a4c9cbb-e630-47aa-bf4d-0dc70b5e453d",
+          "user-7212b355-ac56-47da-9559-1691333f428e",
+          "user-a46a9302-01d7-4163-a989-3c5b5804a6b1",
+          "user-2dbabd4a-0157-43bf-a9db-2802cf709abf"
+        ]
+      }
+    }
+  }
+]

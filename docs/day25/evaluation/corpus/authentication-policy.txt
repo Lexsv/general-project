@@ -1,0 +1,2 @@
+ERR_AUTH-401 authentication failures must not be retried automatically.
+For ERR_AUTH-401, an administrator must verify authorization before a new authenticated request; this document contains no passwords.

@@ -1,0 +1,162 @@
+{
+  "results": [
+    {
+      "id": "cache.08",
+      "memory": {
+        "revision": 7,
+        "data": {
+          "covered": [],
+          "summary": "",
+          "facts": [],
+          "short": [
+            {
+              "id": "fe1cb6d7-c75d-4fd4-bc78-91b25a4bc69f",
+              "sourceIds": [
+                "user-fe1cb6d7-c75d-4fd4-bc78-91b25a4bc69f"
+              ],
+              "messages": [
+                {
+                  "role": "user",
+                  "content": "Remember my goal is to deploy SKU-AB_42 v2.4.0. Keep latency <30 ms and never cache authentication errors."
+                },
+                {
+                  "role": "assistant",
+                  "content": "Got it: deploy **SKU-AB_42 v2.4.0**, keep latency **under 30 ms**, and **never cache authentication errors**."
+                }
+              ]
+            },
+            {
+              "id": "3d60a151-dd17-43d2-9ce3-1b9255cc293a",
+              "sourceIds": [
+                "user-3d60a151-dd17-43d2-9ce3-1b9255cc293a"
+              ],
+              "messages": [
+                {
+                  "role": "user",
+                  "content": "Describe SKU-AB_42 v2.4.0 cache eviction policy."
+                },
+                {
+                  "role": "assistant",
+                  "content": "SKU-AB_42 v2.4.0 supports up to 1000 cache entries; entries expire after 60 seconds. When the cache overflows, it evicts the least recently used entry. Authentication errors are never cached. [S1]"
+                }
+              ]
+            },
+            {
+              "id": "b6bb8045-2875-4484-b73b-4d7f5987a176",
+              "sourceIds": [
+                "user-b6bb8045-2875-4484-b73b-4d7f5987a176"
+              ],
+              "messages": [
+                {
+                  "role": "user",
+                  "content": "How many entries can it hold?"
+                },
+                {
+                  "role": "assistant",
+                  "content": "SKU-AB_42 v2.4.0 can hold 1000 cache entries. [S1]"
+                }
+              ]
+            },
+            {
+              "id": "1247dfa8-6b17-4c4b-bcf3-f2f1a2067227",
+              "sourceIds": [
+                "user-1247dfa8-6b17-4c4b-bcf3-f2f1a2067227"
+              ],
+              "messages": [
+                {
+                  "role": "user",
+                  "content": "What about its expiry?"
+                },
+                {
+                  "role": "assistant",
+                  "content": "SKU-AB_42 v2.4.0 cache entries expire after 60 seconds. [S1]"
+                }
+              ]
+            },
+            {
+              "id": "51e6ac1b-bf29-40d8-94f5-04b1a20ab655",
+              "sourceIds": [
+                "user-51e6ac1b-bf29-40d8-94f5-04b1a20ab655"
+              ],
+              "messages": [
+                {
+                  "role": "user",
+                  "content": "Explain that limit with the exact quotation."
+                },
+                {
+                  "role": "assistant",
+                  "content": "The cache can hold 1000 entries. [S1]"
+                }
+              ]
+            },
+            {
+              "id": "a1ae41e1-386f-4fbc-9280-ffa78c789b14",
+              "sourceIds": [
+                "user-a1ae41e1-386f-4fbc-9280-ffa78c789b14"
+              ],
+              "messages": [
+                {
+                  "role": "user",
+                  "content": "And if it overflows?"
+                },
+                {
+                  "role": "assistant",
+                  "content": "When the cache overflows, SKU-AB_42 v2.4.0 removes the least recently used entry. [S1]"
+                }
+              ]
+            },
+            {
+              "id": "current:user-f7273f2d-61c3-48e6-815c-242296fe4f9a",
+              "messages": [
+                {
+                  "role": "user",
+                  "content": "Compare those rules with my deployment goal."
+                },
+                {
+                  "role": "assistant",
+                  "content": "Your deployment goal is fully aligned with the documented rules: SKU-AB_42 v2.4.0 requires measured latency below 30 ms [S1], and it must never cache authentication errors [S2]. Note that cache settings alone do not prove the latency requirement; latency must be measured [S1]."
+                }
+              ]
+            }
+          ],
+          "buffer": [],
+          "extracted": [
+            "user-fe1cb6d7-c75d-4fd4-bc78-91b25a4bc69f",
+            "user-3d60a151-dd17-43d2-9ce3-1b9255cc293a",
+            "user-b6bb8045-2875-4484-b73b-4d7f5987a176",
+            "user-1247dfa8-6b17-4c4b-bcf3-f2f1a2067227",
+            "user-51e6ac1b-bf29-40d8-94f5-04b1a20ab655",
+            "user-a1ae41e1-386f-4fbc-9280-ffa78c789b14",
+            "user-f7273f2d-61c3-48e6-815c-242296fe4f9a"
+          ],
+          "catalog": {
+            "cards": [
+              {
+                "id": "user-fe1cb6d7-c75d-4fd4-bc78-91b25a4bc69f",
+                "description": "Deploy SKU-AB_42 v2.4.0 with latency under 30 ms and never cache authentication errors.",
+                "tags": [
+                  "deployment",
+                  "SKU-AB_42",
+                  "performance",
+                  "authentication"
+                ],
+                "changes": []
+              }
+            ],
+            "active": "user-fe1cb6d7-c75d-4fd4-bc78-91b25a4bc69f",
+            "last": {
+              "id": "user-f7273f2d-61c3-48e6-815c-242296fe4f9a",
+              "at": 1796407253336,
+              "order": 13
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "cache.08",
+      "http": 422,
+      "question": "Remember the target version is now v2.5.0, replacing v2.4.0."
+    }
+  ]
+}

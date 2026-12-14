@@ -1,0 +1,11 @@
+{
+  "status": 200,
+  "message": {
+    "role": "assistant",
+    "content": "",
+    "thinking": "..."
+  },
+  "done": true,
+  "done_reason": "length",
+  "eval_count": 2048
+}

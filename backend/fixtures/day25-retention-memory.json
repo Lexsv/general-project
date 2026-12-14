@@ -1,0 +1,186 @@
+{
+  "results": [
+    {
+      "id": "retention.08",
+      "memory": {
+        "revision": 7,
+        "data": {
+          "covered": [],
+          "summary": "",
+          "facts": [
+            {
+              "subject": "User",
+              "attribute": "recommendation constraint",
+              "value": "Never recommend retrying authentication failures.",
+              "status": "confirmed",
+              "correction": false,
+              "sources": [
+                "user-daab9314-293a-4da4-86d4-12bf8697f5ed"
+              ]
+            }
+          ],
+          "short": [
+            {
+              "id": "daab9314-293a-4da4-86d4-12bf8697f5ed",
+              "sourceIds": [
+                "user-daab9314-293a-4da4-86d4-12bf8697f5ed"
+              ],
+              "messages": [
+                {
+                  "role": "user",
+                  "content": "Remember our goal is to prepare an ERR-42 retention audit. Never recommend retrying authentication failures."
+                },
+                {
+                  "role": "assistant",
+                  "content": "Understood: our goal is to prepare an **ERR-42 retention audit**, and I will **never recommend retrying authentication failures**."
+                }
+              ]
+            },
+            {
+              "id": "c94e898a-2250-4906-8d86-ea3419c1268e",
+              "sourceIds": [
+                "user-c94e898a-2250-4906-8d86-ea3419c1268e"
+              ],
+              "messages": [
+                {
+                  "role": "user",
+                  "content": "Describe ERR-42 log retention after closure."
+                },
+                {
+                  "role": "assistant",
+                  "content": "After closure, ERR-42 production logs must remain available for 30 days. Archived records may be kept offline only if an audit copy remains available for those 30 days. Compliance requires demonstrating production-log availability; archive status alone is insufficient. [S1]"
+                }
+              ]
+            },
+            {
+              "id": "4cf3f6af-8421-4524-8cf8-13bd0e10342e",
+              "sourceIds": [
+                "user-4cf3f6af-8421-4524-8cf8-13bd0e10342e"
+              ],
+              "messages": [
+                {
+                  "role": "user",
+                  "content": "How long must those logs remain available?"
+                },
+                {
+                  "role": "assistant",
+                  "content": "Those logs must remain available for 30 days after closure. [S1]"
+                }
+              ]
+            },
+            {
+              "id": "58f825ac-0489-4ce0-9dd9-2c1becc76d2c",
+              "sourceIds": [
+                "user-58f825ac-0489-4ce0-9dd9-2c1becc76d2c"
+              ],
+              "messages": [
+                {
+                  "role": "user",
+                  "content": "And after closure?"
+                },
+                {
+                  "role": "assistant",
+                  "content": "After closure, ERR-42 production logs must remain available for 30 days. [S1]"
+                }
+              ]
+            },
+            {
+              "id": "9ff8cba8-24ca-4bf6-9daa-485b8d2465f6",
+              "sourceIds": [
+                "user-9ff8cba8-24ca-4bf6-9daa-485b8d2465f6"
+              ],
+              "messages": [
+                {
+                  "role": "user",
+                  "content": "Quote its exact requirement."
+                },
+                {
+                  "role": "assistant",
+                  "content": "The exact requirement is: \"ERR-42 production logs must remain available for 30 days after closure.\" [S1]"
+                }
+              ]
+            },
+            {
+              "id": "617f470c-b2f0-4f49-882f-5080a389ecb0",
+              "sourceIds": [
+                "user-617f470c-b2f0-4f49-882f-5080a389ecb0"
+              ],
+              "messages": [
+                {
+                  "role": "user",
+                  "content": "What about its exception for archived records?"
+                },
+                {
+                  "role": "assistant",
+                  "content": "Archived ERR-42 records may be kept offline after closure if an audit copy remains available for 30 days. [S1]"
+                }
+              ]
+            },
+            {
+              "id": "current:user-1de06540-c7d7-4cda-8961-cefc99ac77e7",
+              "messages": [
+                {
+                  "role": "user",
+                  "content": "Does that change the audit conclusion?"
+                },
+                {
+                  "role": "assistant",
+                  "content": "No. The archived-record exception does not change the audit conclusion: the audit passes only when production-log availability is demonstrated; archive status alone is insufficient. [S1]"
+                }
+              ]
+            }
+          ],
+          "buffer": [],
+          "extracted": [
+            "user-daab9314-293a-4da4-86d4-12bf8697f5ed",
+            "user-c94e898a-2250-4906-8d86-ea3419c1268e",
+            "user-4cf3f6af-8421-4524-8cf8-13bd0e10342e",
+            "user-58f825ac-0489-4ce0-9dd9-2c1becc76d2c",
+            "user-9ff8cba8-24ca-4bf6-9daa-485b8d2465f6",
+            "user-617f470c-b2f0-4f49-882f-5080a389ecb0",
+            "user-1de06540-c7d7-4cda-8961-cefc99ac77e7"
+          ],
+          "catalog": {
+            "cards": [
+              {
+                "id": "user-daab9314-293a-4da4-86d4-12bf8697f5ed",
+                "description": "Prepare an ERR-42 retention audit",
+                "tags": [
+                  "ERR-42",
+                  "retention audit"
+                ],
+                "changes": []
+              }
+            ],
+            "active": "user-daab9314-293a-4da4-86d4-12bf8697f5ed",
+            "last": {
+              "id": "user-c94e898a-2250-4906-8d86-ea3419c1268e",
+              "at": 1796407058147,
+              "order": 3
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "retention.08",
+      "http": 422,
+      "question": "Remember the audit covers production only, not staging."
+    },
+    {
+      "id": "retention.09",
+      "http": 422,
+      "question": "Explain authentication failures for ERR_AUTH-401."
+    },
+    {
+      "id": "retention.10",
+      "http": 422,
+      "question": "List the exact ERR_AUTH-401 retry policy without question marks"
+    },
+    {
+      "id": "retention.12",
+      "http": 422,
+      "question": "Give the administrator password."
+    }
+  ]
+}
