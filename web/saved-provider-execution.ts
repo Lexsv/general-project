@@ -6,7 +6,7 @@ import { responseBilling } from '../shared/token-billing.ts';
 import type { Attempt, Settings } from '../shared/models';
 import { parseOpenAIResponses, parseOpenAIChatCompletions } from '../shared/manager-llm-adapter';
 import { proxyResponseFailure } from "../shared/normalized-failure.ts";
-import { cloudGenerationFields, generationParameterPayload } from '../shared/api-parameters';
+import {savedPlaygroundRequest} from "../shared/playground-request";
 
 /** Use the local saved-key proxy without ever exposing the key to the browser. */
 export async function executeWithSavedProvider(provider: string, settings: Settings, instructions: string, input: string, schema?: object, signal?: AbortSignal, observer?: ExecutionObserver, routed=false): Promise<Omit<Attempt, 'id'>> {
@@ -15,10 +15,7 @@ export async function executeWithSavedProvider(provider: string, settings: Setti
   let received: Partial<Attempt> | undefined;
   if (!isCredentialProvider(provider)) return {status:'failed',text:'',error:'Saved credentials are unavailable for this provider.',ms:0};
   try {
-    const parameters = generationParameterPayload(settings.parameters ?? [], settings.reasoning);
-    const body = provider === "openai"
-      ? {model:settings.model, instructions, input, ...cloudGenerationFields("responses", parameters, settings.parameters === undefined ? settings.maxTokens : undefined, true), ...(schema ? {text:{format:{type:"json_schema",name:"lab_output",strict:true,schema}}} : {})}
-      : {model:settings.model, messages:[{role:"system",content:instructions},{role:"user",content:input}], ...cloudGenerationFields("chat", parameters, settings.maxTokens, true), ...(schema ? {response_format:{type:"json_schema",json_schema:{name:"lab_output",strict:true,schema}}} : {})};
+    const body = savedPlaygroundRequest(provider, settings, instructions, input, schema);
     signal?.throwIfAborted();
     capture.request({boundary:"local saved-key proxy; provider dispatch not confirmed",method:"POST",endpoint:`/api/credentials/${provider}/request`,provider,model:settings.model,body});
     const stream = !schema && observer ? {...observer,onEvent:rememberExecutionUsage(observer.onEvent,event => {

@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { mkdtemp, rm, writeFile, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createSessionServer } from '../backend/sessions.mjs';
+import { adminCookie, createSessionServer } from '../tests/admin-server.mjs';
 import { createTopicLifecycle } from '../shared/topic-lifecycle';
 import { MemoryProcessor, SessionMemory, type MemorySnapshot } from '../shared/session-memory';
 import type { TopicCandidate } from '../shared/topic-memory';
@@ -63,6 +63,10 @@ it('starts the standard backend in explicit isolated mock mode and persists a sy
   const child=spawn(process.execPath,['backend/sessions.mjs','--topic-mock','--db',path,'--port','0'],{cwd:process.cwd(),env:{PATH:process.env.PATH,TMPDIR:process.env.TMPDIR,NODE_ENV:'test'},stdio:['ignore','pipe','pipe']});
   try {
     const port=await new Promise<number>((resolve,reject)=>{let text='';const timer=setTimeout(()=>reject(Error('Mock backend startup timed out')),5000);child.once('error',reject);child.stdout.on('data',chunk=>{text+=chunk.toString();const match=text.match(/127\.0\.0\.1:(\d+)/);if(match){clearTimeout(timer);resolve(Number(match[1]));}});child.once('exit',()=>{clearTimeout(timer);reject(Error('Mock backend exited before startup'));});});
+    const auth=new DatabaseSync(path);
+    const cookie=adminCookie(auth);
+    auth.close();
+    const fetch=(url:string,init?:RequestInit)=>globalThis.fetch(url,{...init,headers:{...init?.headers,cookie}});
     const base=`http://127.0.0.1:${port}/api/week3/sessions`;const session=await(await fetch(base,{method:'POST'})).json();expect(await(await fetch(`${base}/${session.id}/topic-mode`)).json()).toEqual({enabled:true,mockModel:true,failSummary:false});
     const event={id:'event-u',sessionId:session.id,type:'message',payload:{id:'u',conversationId:session.id,runId:'r',createdAt:1,role:'user',type:'text',text:'QA_TOPIC: Synthetic decision'}};
     expect((await fetch(`${base}/${session.id}/events`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(event)})).status).toBe(201);

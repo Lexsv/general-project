@@ -9,7 +9,7 @@ import { fork } from 'node:child_process';
 import { once } from 'node:events';
 import { migrateChunkApproval } from './knowledge-chunk-approval.mjs';
 import { createChunkApprovalService, chunkApprovalRoutes } from './knowledge-chunk-approval-service.mjs';
-import { createSessionServer } from './sessions.mjs';
+import { createSessionServer } from '../tests/admin-server.mjs';
 
 function fixture(t) {
   const dir=mkdtempSync(join(tmpdir(),'chunk-approval-')),path=join(dir,'test.sqlite');

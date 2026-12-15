@@ -6,7 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createDevManagerMock } from "../shared/dev-manager-mock.ts";
-import { createSessionServer } from "./sessions.mjs";
+import { createSessionServer } from "../tests/admin-server.mjs";
 import { policyDigest, reviewedReadBinding } from "./mcp-execution-policy.mjs";
 import { remote, start, stop } from "./test-fixtures/mcp-peer.mjs";
 

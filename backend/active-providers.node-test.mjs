@@ -4,7 +4,7 @@ import {once} from 'node:events';
 import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {createSessionServer} from './sessions.mjs';
+import {createSessionServer} from '../tests/admin-server.mjs';
 import {createSavedProviderTransport,MacKeychainStore} from './credentials.mjs';
 import {FileCredentialStore} from './file-credential-store.mjs';
 import {activeProviderIds,activeProviders,credentialProviderIds} from '../shared/active-providers.ts';

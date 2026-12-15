@@ -356,7 +356,7 @@ test("native error retains only reported usage, never raw error content", async 
   assert.equal(meter.actualTotalTokens, 50);
 });
 test("HTTP proxy enforces local UI access and preserves timing meters across restart", async (t) => {
-  const { createSessionServer } = await import("./sessions.mjs");
+  const { createSessionServer } = await import("../tests/admin-server.mjs");
   const { once } = await import("node:events");
   const { mkdtemp, rm } = await import("node:fs/promises");
   const { tmpdir } = await import("node:os");

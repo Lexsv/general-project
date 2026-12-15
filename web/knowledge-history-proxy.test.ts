@@ -3,7 +3,7 @@ import { createServer } from "vite";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createSessionServer } from "../backend/sessions.mjs";
+import { createSessionServer } from "../tests/admin-server.mjs";
 import config from "../vite.config";
 it("proxies history and its detail paths to an isolated backend", async () => {
   const route = "/api/knowledge/query-history";

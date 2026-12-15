@@ -6,7 +6,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { DatabaseSync } from 'node:sqlite';
-import { createSessionServer } from '../backend/sessions.mjs';
+import { createSessionServer } from '../tests/admin-server.mjs';
 import { SessionDeletion } from './session-deletion';
 import { ManagerAgent } from '../shared/manager-agent';
 import { createBuiltInToolRegistry } from '../shared/tool-runtime';

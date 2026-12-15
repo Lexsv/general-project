@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as sleep } from "node:timers/promises";
-import { createSessionServer } from "./sessions.mjs";
+import { createSessionServer } from "../tests/admin-server.mjs";
 import { createDevManagerMock } from "../shared/dev-manager-mock.ts";
 import { policyDigest } from "./mcp-execution-policy.mjs";
 import { remote, start, stop } from "./test-fixtures/mcp-peer.mjs";

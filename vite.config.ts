@@ -17,7 +17,7 @@ export default defineConfig({
     name: "challenge-page-title",
     transformIndexHtml: (html) => ({
       html: html.replace("__CHALLENGE_TITLE__", appConfig.displayTitle),
-      tags: [{ tag: "meta", attrs: { name: "application-name", content: appConfig.name }, injectTo: "head" }],
+      tags: [{ tag: "meta", attrs: { name: "application-name", content: appConfig.name }, injectTo: "head" }, { tag: "meta", attrs: { name: "web-version", content: readFileSync("web/VERSION", "utf8").trim() }, injectTo: "head" }],
     }),
   }],
   server: {
@@ -28,9 +28,16 @@ export default defineConfig({
     proxy: {
       "^/__d5_opencode_console/(chat/completions|responses|models)$": {
         target: "https://opencode.ai",
+        // The development proxy shares the UI origin. Session cookies stay local.
+        configure(proxy) {
+          proxy.on("proxyReq", request => request.removeHeader("cookie"));
+          proxy.on("proxyRes", response => { delete response.headers["set-cookie"]; });
+        },
         changeOrigin: true,
         rewrite: (path) => path === "/__d5_opencode_console/models" ? "/inference/v1/models" : path.replace(/^\/__d5_opencode_console\//, "/inference/openai/v1/"),
       },
+      "/api/access": { target: localServer.apiOrigin },
+      "/api/mobile": { target: localServer.apiOrigin },
       "/api/version": { target: localServer.apiOrigin },
       "/api/providers": { target: localServer.apiOrigin },
       "/api/experiments": { target: localServer.apiOrigin },

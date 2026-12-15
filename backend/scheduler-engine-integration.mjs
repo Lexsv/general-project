@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { once } from "node:events";
-import { createSessionServer } from "./sessions.mjs";
+import { createSessionServer } from "../tests/admin-server.mjs";
 import { createMcpRepository } from "./mcp-repository.mjs";
 import { policyDigest } from "./mcp-execution-policy.mjs";
 import { createDevManagerMock } from "../shared/dev-manager-mock.ts";

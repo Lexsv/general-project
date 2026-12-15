@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createSessionServer } from './sessions.mjs';
+import { createSessionServer } from '../tests/admin-server.mjs';
 
 test('profile conversation history survives restart and the retired standalone route stays closed',async()=>{
   const dir=await mkdtemp(join(tmpdir(),'d11-week3-'));let server;

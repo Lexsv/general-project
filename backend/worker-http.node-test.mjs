@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { createSessionServer } from "./sessions.mjs";
+import { createSessionServer } from "../tests/admin-server.mjs";
 
 test("Worker HTTP CRUD, conflicts, immutable snapshots and pre-start restoration", async () => {
   const folder = await mkdtemp(join(tmpdir(), "d14-worker-http-"));

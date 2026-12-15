@@ -1,4 +1,8 @@
+import {accessStore, input} from "./access.mjs";
+import {mobileRoutes} from "./mobile-routes.mjs";
 import { readFileSync } from 'node:fs';
+const environment = process.env.APP_ENV ?? 'STAGE';
+if (!['STAGE', 'PROD'].includes(environment)) throw new Error('Invalid APP_ENV');
 const backendVersion = readFileSync(new URL('./VERSION', import.meta.url), 'utf8').trim();
 import {createExecutionStream} from "./execution-stream.mjs";
 import { createOllamaProvider } from './ollama-provider.mjs';
@@ -339,6 +343,8 @@ export function createSessionServer(databasePath, options = {}) {
   const indexRoute=indexRoutes(indexService, embeddingAssignment, resolveEmbedding);
   const vectorExplorerRoute=explorerRoute(indexService,chunkStore,vectorStore,embeddingAssignment);
   const knowledgeRoute = knowledgeRoutes(knowledge,indexService);
+  const access = accessStore(options.accessDb ?? db, environment === "PROD");
+  const mobile = mobileRoutes(db,commands,invariantStore,activeAssignments,policyProvider,transport,access);
   const server = createServer(async (req, res) => {
     let protect;
     const interactiveSignal = () => {
@@ -348,7 +354,7 @@ export function createSessionServer(databasePath, options = {}) {
       return controller.signal;
     };
     let executionStream;
-    const openStream = () => executionStream ??= createExecutionStream(res);
+    const openStream = (authorized) => executionStream ??= createExecutionStream(res, authorized);
     const reply = (status, body, options) => {
       if (executionStream?.started) { void executionStream.finish(status,body,options?.streamFailure?.receipt,options?.streamFailure?.message); return; }
       if (res.destroyed) return;
@@ -366,12 +372,34 @@ export function createSessionServer(databasePath, options = {}) {
     const path = new URL(req.url, 'http://localhost').pathname;
     try {
       if (path === '/api/version' && req.method === 'GET') {
-        reply(200, { version: backendVersion });
+        reply(200, { version: backendVersion, environment });
         return;
       }
-      if (path === '/api/health' && ['GET','HEAD'].includes(req.method)) {
-        reply(200,{status:'ready',mode:'application',applicationReady:true,...runtimeDiagnostics(runtime)}); return;
+      if (req.headers["sec-fetch-site"]==="cross-site" &&
+          !(req.method==="GET" && path==="/api/mcp-connections/oauth/callback")) {
+        return reply(403,{error:"Access denied."});
       }
+      const client = access.current(req);
+      if (path === '/api/health' && ['GET','HEAD'].includes(req.method)) {
+        reply(200,{status:'ready',mode:'application',applicationReady:true,...(client?.role==='ADMIN' && runtimeDiagnostics(runtime))}); return;
+      }
+      if (path === "/api/access" && req.method === "GET") {
+        reply(200,{role:client?.role ?? null}); return;
+      }
+      if (["/api/access/mobile","/api/access/desktop"].includes(path) && req.method === "POST") {
+        if (client || !req.headers.origin) return reply(403,{error:"Pairing denied."});
+        let body;
+        try { body=await input(req); } catch { return reply(400,{error:"Invalid request."}); }
+        const role = path==="/api/access/mobile" ? "MOBILE" : "ADMIN";
+        const cookie = Object.keys(body).length===1 && access.exchange(body.code,role);
+        if (!cookie) return reply(403,{error:"Pairing denied."});
+        res.setHeader("Set-Cookie",cookie);
+        return reply(200,{role});
+      }
+      if (!client) return reply(401,{error:"Pairing required."});
+      if (client.role==="MOBILE")
+        return await mobile(client,req,path,reply,openStream);
+      if (client.role!=="ADMIN") return reply(403,{error:"Access denied."});
       if (await ollama.route(req,path,reply,interactiveSignal,openStream)) return;
       if (await experimentRoutes(req,path,reply)) return;
       if (await aiConfigurationRoutes(req,path,reply)) return;

@@ -85,7 +85,7 @@ test('filtered CSV export uses history filters and neutralizes formula-like ques
  assert.equal(response.status,200);assert.match(response.options.contentType,/text\/csv/);assert.match(response.body,/"'=SUM\(A1\)"/);assert.doesNotMatch(response.body,/Other/);db.close();
 });
 test('isolated backend exposes filtered history and CSV after process restart',async()=>{
- const {createSessionServer}=await import('./sessions.mjs');const {mkdtempSync}=await import('node:fs');const {tmpdir}=await import('node:os');const {join}=await import('node:path');const {once}=await import('node:events');
+ const {createSessionServer}=await import('../tests/admin-server.mjs');const {mkdtempSync}=await import('node:fs');const {tmpdir}=await import('node:os');const {join}=await import('node:path');const {once}=await import('node:events');
  const path=join(mkdtempSync(join(tmpdir(),'history-http-')),'isolated.sqlite');let app,base;
  const start=async()=>{app=createSessionServer(path,{schedulerOptions:{pollMs:2147483647}});app.listen(0,'127.0.0.1');await once(app,'listening');base='http://127.0.0.1:'+app.address().port;};
  const stop=async()=>{const closed=once(app,'close');app.close();await closed;};

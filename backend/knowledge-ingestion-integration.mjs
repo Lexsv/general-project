@@ -14,7 +14,7 @@ import {
 import { once } from "node:events";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { createSessionServer } from "./sessions.mjs";
+import { createSessionServer } from "../tests/admin-server.mjs";
 import { createKnowledgeDocuments } from "./knowledge-documents.mjs";
 import {
   extractDocument,

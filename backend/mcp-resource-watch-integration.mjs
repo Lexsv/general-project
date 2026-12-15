@@ -10,7 +10,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { createSessionServer } from "./sessions.mjs";
+import { createSessionServer } from "../tests/admin-server.mjs";
 import { discoverServer } from "./mcp-discovery.mjs";
 import { createMcpConnectionManager } from "./mcp-connection-manager.mjs";
 import { createMcpRepository } from "./mcp-repository.mjs";

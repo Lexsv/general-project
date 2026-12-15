@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {once} from 'node:events';
 import {join} from 'node:path';
-import {createSessionServer} from './sessions.mjs';
+import {createSessionServer} from '../tests/admin-server.mjs';
 
 const model='fixture:small';
 const metadata={capabilities:['completion','tools'],model_info:{'general.architecture':'fixture','fixture.context_length':32768}};

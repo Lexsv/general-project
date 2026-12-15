@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createContextProfileRepository, GENERAL_PROFILE_ID } from './context-profile-repository.mjs';
-import { createSessionServer } from './sessions.mjs';
+import { createSessionServer } from '../tests/admin-server.mjs';
 
 test('initializes idempotently and preserves an existing database', () => {
   const db = new DatabaseSync(':memory:');

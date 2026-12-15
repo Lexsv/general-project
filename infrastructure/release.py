@@ -1,0 +1,257 @@
+"""Release controller. The .yml files use the JSON subset of YAML 1.2."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tarfile
+import urllib.request
+
+COMPONENTS = ("web", "backend")
+PLATFORM = "linux/amd64"
+CONFIG = 1
+RECEIPT = Path(".release/verified.json")
+SEMVER = r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}"
+SHA = r"sha256:[0-9a-f]{64}"
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def output(*args):
+    return subprocess.check_output(args, text=True).strip()
+
+
+def run(*args):
+    subprocess.run(args, check=True)
+
+
+def version(value):
+    require(isinstance(value, str) and re.fullmatch(SEMVER, value), "Expected MAJOR.MINOR.PATCH")
+    return value
+
+
+def repo(name):
+    return "ghcr.io/lexsv/general-project-" + name
+
+
+def validate(m):
+    require(set(m) == {"release", "platform", "configVersion", "source", "status", *COMPONENTS},
+            "Incomplete or unexpected manifest fields")
+    version(m["release"])
+    require(m["status"] == "verified" and m["platform"] == PLATFORM, "Draft or unsupported platform")
+    require(type(m["configVersion"]) is int and m["configVersion"] == CONFIG, "Wrong deploy configuration")
+    require(re.fullmatch("[a-f0-9]{40}", m["source"]), "Invalid revision")
+    for name in COMPONENTS:
+        c = m[name]
+        require(set(c) == {"image", "digest", "version"} and c["image"] == repo(name), "Unexpected image")
+        version(c["version"])
+        require(re.fullmatch(SHA, c["digest"]), "Missing registry digest")
+    return m
+
+
+def selected(release):
+    if not release:
+        release = json.loads(Path("releases/current.yml").read_text())["release"]
+    path = Path("releases") / version(release) / "manifest.yml"
+    import mobile_release
+    full = json.loads(path.read_text())
+    android = mobile_release.validate(full.pop("android"))
+    m = validate(full)
+    run("git", "merge-base", "--is-ancestor", android["source"], m["source"])
+    for key, filename in (("version", "VERSION"), ("versionCode", "VERSION_CODE")):
+        require(output("git", "show", android["source"] + ":mobile/" + filename) == str(android[key]),
+                "Android version differs from build source")
+    require(m["release"] == release, "Release path mismatch")
+    run("git", "merge-base", "--is-ancestor", m["source"], "HEAD")
+    for name in COMPONENTS:
+        require(output("git", "show", m["source"] + ":" + name + "/VERSION") == m[name]["version"],
+                "Component version differs from build source")
+    return m
+
+
+def inspect_image(ref, revision, name, number):
+    info = json.loads(output("docker", "image", "inspect", ref))[0]
+    require(info["Os"] + "/" + info["Architecture"] == PLATFORM, "Incorrect image platform")
+    labels = info["Config"]["Labels"]
+    for field, expected in (("revision", revision), ("version", number), ("title", name)):
+        require(labels.get("org.opencontainers.image." + field) == expected, "Incorrect image " + field)
+    require(info["Config"]["User"] == "node", "Expected non-root image")
+    layers = info["RootFS"]["Layers"]
+    require(isinstance(layers, list) and layers and all(re.fullmatch(SHA, d) for d in layers),
+            "Missing or invalid filesystem layers")
+    return info["Id"], layers
+
+
+def bind_archive(component):
+    # Some Docker drivers return only the manifest digest in BuildKit metadata.
+    require(component in COMPONENTS, "Unknown component")
+    path = Path(".release", component + "-build.json")
+    build = json.loads(path.read_text())
+    if "containerimage.config.digest" in build:
+        return
+    digest = build["containerimage.digest"]
+    require(re.fullmatch(SHA, digest), "Invalid manifest digest")
+    with tarfile.open(".release/check.tar", "r:") as archive:
+        blob = archive.getmember("blobs/sha256/" + digest[7:])
+        require(blob.isfile() and blob.size < 1024 * 1024, "Expected an image manifest")
+        raw = archive.extractfile(blob).read()
+    require("sha256:" + hashlib.sha256(raw).hexdigest() == digest, "Image manifest hash mismatch")
+    build["containerimage.config.digest"] = json.loads(raw)["config"]["digest"]
+    path.write_text(json.dumps(build))
+
+
+def verified_config(local, build, scanned):
+    # Docker classic uses the config ID. The containerd store can use the manifest ID.
+    config = build["containerimage.config.digest"]
+    manifest = build["containerimage.digest"]
+    require(re.fullmatch(SHA, config) and re.fullmatch(SHA, manifest), "Invalid BuildKit metadata")
+    require(local in (config, manifest), "Unexpected local image")
+    require(scanned == config, "Scan does not cover tested image")
+    return config
+
+
+def existing_image(tag, image):
+    result = subprocess.run(["docker", "buildx", "imagetools", "inspect", "--raw", tag],
+                            capture_output=True, text=True)
+    if result.returncode:
+        require("not found" in result.stderr.lower() or "manifest unknown" in result.stderr.lower(),
+                "Cannot verify registry tag availability")
+        return False
+    require(json.loads(result.stdout)["config"]["digest"] == image, "Version tag already used for different content")
+    return True
+
+
+def check_manifest(raw, config, count):
+    manifest = json.loads(raw)
+    require(isinstance(manifest, dict) and manifest.get("schemaVersion") == 2, "Expected image manifest")
+    oci = "application/vnd.oci.image."
+    docker = "application/vnd.docker."
+    types = {
+        oci + "manifest.v1+json": (oci + "config.v1+json",
+                                  {oci + "layer.v1.tar" + suffix for suffix in ("", "+gzip", "+zstd")}),
+        docker + "distribution.manifest.v2+json": (docker + "container.image.v1+json",
+                                                  {docker + "image.rootfs.diff.tar.gzip"}),
+    }
+    require(manifest.get("mediaType") in types, "Unsupported image manifest")
+    config_type, layer_types = types[manifest["mediaType"]]
+    layers = manifest.get("layers")
+    require(isinstance(layers, list) and len(layers) == count and count > 0, "Unexpected layer count")
+    for descriptor in [manifest.get("config"), *layers]:
+        require(isinstance(descriptor, dict) and type(descriptor.get("size")) is int
+                and descriptor["size"] > 0 and isinstance(descriptor.get("digest"), str)
+                and re.fullmatch(SHA, descriptor["digest"]) and "urls" not in descriptor,
+                "Invalid image descriptor")
+    require(manifest["config"].get("mediaType") == config_type
+            and manifest["config"]["digest"] == config, "Incorrect registry configuration")
+    require(all(layer.get("mediaType") in layer_types for layer in layers), "Unsupported layer type")
+    return "sha256:" + hashlib.sha256(raw).hexdigest()
+
+
+def verify_registry(tag, name, number, receipt):
+    config = receipt["configs"][name]
+    layers = receipt["layers"][name]
+    inspect = ["docker", "buildx", "imagetools", "inspect", "--raw"]
+    raw = subprocess.check_output([*inspect, tag])
+    digest = check_manifest(raw, config, len(layers))
+    pinned = repo(name) + "@" + digest
+    require(subprocess.check_output([*inspect, pinned]) == raw, "Immutable manifest digest mismatch")
+    run("docker", "pull", "--platform", PLATFORM, pinned)
+    local, pulled = inspect_image(pinned, receipt["source"], name, number)
+    # Classic Docker identifies the config. Containerd uses the manifest bound to it above.
+    require(local in (config, digest) and pulled == layers, "Pulled artifact differs from tested image")
+    return digest
+
+
+def publish(release):
+    path = Path("releases") / version(release) / "manifest.yml"
+    require(not path.exists() or json.loads(path.read_text())["status"] == "draft", "Release already exists")
+    require(not output("git", "status", "--porcelain"), "Dirty source")
+    receipt = json.loads(RECEIPT.read_text())
+    revision = output("git", "rev-parse", "HEAD")
+    require(receipt["source"] == revision and receipt["checks"] == "passed", "Re-run pnpm verify")
+    import mobile_release
+    android = mobile_release.checked(receipt["android"], revision)
+    for previous in Path("releases").glob("*/manifest.yml"):
+        record = json.loads(previous.read_text())
+        if record.get("status") == "verified" and "android" in record:
+            old = mobile_release.validate(record["android"])
+            require(android["certificateSha256"] == old["certificateSha256"] and
+                    (android == old or android["versionCode"] > old["versionCode"] and
+                     android["version"] != old["version"]), "Signing identity or versionCode conflict")
+    manifest = dict(release=release, source=revision, configVersion=CONFIG, platform=PLATFORM, status="verified")
+    for name in COMPONENTS:
+        number = version(Path(name, "VERSION").read_text().strip())
+        image = receipt[name]
+        require(re.fullmatch(SHA, image) and re.fullmatch(SHA, receipt["configs"][name])
+                and inspect_image(image, revision, name, number) == (image, receipt["layers"][name]),
+                "Missing verified local image")
+        manifest[name] = dict(image=repo(name), version=number)
+    # Keep independent versions usable even when a sibling-only change updates both revision labels.
+    tags = {n: repo(n) + ":" + manifest[n]["version"] + "-" + revision for n in COMPONENTS}
+    existing = {n: existing_image(tags[n], receipt["configs"][n]) for n in COMPONENTS}
+    for name in COMPONENTS:
+        tag = tags[name]
+        if not existing[name]:
+            run("docker", "tag", receipt[name], tag)
+            run("docker", "push", "--platform", PLATFORM, tag)
+        manifest[name]["digest"] = verify_registry(tag, name, manifest[name]["version"], receipt)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(dict(validate(manifest), android=android), indent=2) + "\n")
+    print("Review", path, "before separately updating releases/current.yml")
+
+
+def health(port, numbers, env="PROD"):
+    for path in ["/", "/api/health", "/api/version"]:
+        url = f"http://127.0.0.1:{port}{path}"
+        with urllib.request.urlopen(url, timeout=5) as response:
+            require(response.status == 200 and response.url == url, "Unexpected health response")
+            body = response.read().decode()
+        if path == "/":
+            for key, value in (("web-version", numbers["web"]), ("app-environment", env)):
+                require(f'name="{key}" content="{value}"' in body, "Wrong frontend version or environment")
+        if path == "/api/version":
+            info = json.loads(body)
+            require(info["version"] == numbers["backend"] and info["environment"] == env, "Wrong API identity")
+    print(env, "verified", numbers)
+
+
+def deploy(m):
+    # Installed as an owner-controlled forced command. Never accept shell input or paths.
+    validate(m)
+    for name in COMPONENTS:
+        c = m[name]
+        ref = repo(name) + "@" + c["digest"]
+        run("docker", "pull", "--platform", PLATFORM, ref)
+        inspect_image(ref, m["source"], name, c["version"])
+        os.environ[name.upper() + "_REPOSITORY"] = repo(name)
+        os.environ[name.upper() + "_SHA256"] = c["digest"].split(":")[1]
+    compose = ["docker", "compose", "--env-file", "runtime.env", "-p", "general-project-prod",
+               "-f", "compose.prod.yml"]
+    run(*compose, "config", "-q")
+    run(*compose, "up", "-d", "--no-build", "--force-recreate", "--wait", "--wait-timeout", "150")
+    port = output(*compose, "port", "backend", "8080").split(":")[-1]
+    health(int(port), {name: m[name]["version"] for name in COMPONENTS})
+    Path("active.tmp").write_text(json.dumps(m))
+    Path("active.tmp").replace("active.json")
+
+
+if __name__ == "__main__":
+    command, *args = sys.argv[1:]
+    if command == "publish":
+        publish(*args)
+    elif command == "select":
+        print(json.dumps(selected(*args)))
+    elif command == "deploy":
+        os.chdir(Path(__file__).resolve().parent)
+        deploy(json.loads(sys.stdin.buffer.read(8193)))
+    elif command == "bind-archive":
+        bind_archive(*args)
+    elif command == "health":
+        health(int(args[0]), {n: Path(n, "VERSION").read_text().strip() for n in COMPONENTS}, args[1])
+    else:
+        sys.exit("Unsupported release operation")

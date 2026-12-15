@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createMcpOAuth } from "./mcp-oauth.mjs";
 import { createOAuthClients } from "./mcp-oauth-clients.mjs";
 import { createMcpRepository } from "./mcp-repository.mjs";
-import { createSessionServer } from "./sessions.mjs";
+import { createSessionServer } from "../tests/admin-server.mjs";
 import { remote, start, stop } from "./test-fixtures/mcp-peer.mjs";
 import { oauthPeer } from "./test-fixtures/mcp-oauth-peer.mjs";
 import { randomUUID } from "node:crypto";

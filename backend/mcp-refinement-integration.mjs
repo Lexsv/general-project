@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { once } from "node:events";
-import { createSessionServer } from "./sessions.mjs";
+import { createSessionServer } from "../tests/admin-server.mjs";
 import { createMcpConnectionManager } from "./mcp-connection-manager.mjs";
 import { createMcpRepository } from "./mcp-repository.mjs";
 import { parseConfiguration } from "./mcp-configuration.mjs";

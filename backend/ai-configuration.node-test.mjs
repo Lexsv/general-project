@@ -13,7 +13,7 @@ import { aiAssignmentProblem } from "../shared/ai-configuration-capabilities.ts"
 import { createProviderRegistry } from "../shared/provider-registry.ts";
 import { createAiConfigurationRepository } from "./ai-configuration-repository.mjs";
 import { createServerInstructionDetector } from "./instruction-detector-config.ts";
-import { createSessionServer } from "./sessions.mjs";
+import { createSessionServer } from "../tests/admin-server.mjs";
 import { createWorkerAiValidator } from "./worker-ai-validator.ts";
 
 const updated = {

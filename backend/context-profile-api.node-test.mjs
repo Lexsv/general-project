@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createSessionServer } from './sessions.mjs';
+import { createSessionServer } from '../tests/admin-server.mjs';
 
 test('profile API validates, protects General, checks revisions and survives restart', async () => {
   const folder=await mkdtemp(join(tmpdir(),'d12-profile-api-')); const path=join(folder,'isolated.sqlite'); let server,base;

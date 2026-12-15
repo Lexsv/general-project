@@ -1,0 +1,94 @@
+name: Deploy approved release
+on:
+  push:
+    branches: [main]
+    paths: ['releases/current.yml', 'releases/*/manifest.yml']
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Existing verified version (empty for current)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: general-project-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Lexsv/general-project'
+    environment: PROD
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Select and validate release
+        id: selection
+        env:
+          VERSION: ${{ inputs.release }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            active=$(jq -r '.release' releases/current.yml)
+            if [[ "$active" == null ]]; then echo "No release activated"; exit 0; fi
+            if git diff --quiet "$BEFORE" HEAD -- releases/current.yml "releases/$active/manifest.yml"; then
+              echo "Active release unchanged"; exit 0
+            fi
+          fi
+          python3 infrastructure/release.py select "$VERSION" > "$RUNNER_TEMP/manifest.json"
+          echo "deploy=yes" >> "$GITHUB_OUTPUT"
+      - name: Verify both GHCR digests
+        if: steps.selection.outputs.deploy == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          DOCKER_CONFIG=$(mktemp -d)
+          export DOCKER_CONFIG
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for component in web backend; do
+            ref=$(jq -r --arg c "$component" '.[$c] | .image + "@" + .digest' "$RUNNER_TEMP/manifest.json")
+            docker buildx imagetools inspect "$ref" >/dev/null
+          done
+      - name: Join deployment tailnet
+        if: steps.selection.outputs.deploy == 'yes'
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_CLIENT_SECRET }}
+          log-mode: quiet
+          tags: ${{ secrets.TS_DEPLOY_TAG }}
+      - name: Send manifest to restricted deploy command
+        if: steps.selection.outputs.deploy == 'yes'
+        env:
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          TARGET_HOST: ${{ secrets.DEPLOY_HOST }}
+          TARGET_USER: ${{ secrets.DEPLOY_USER }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dest=$(mktemp -d)
+          trap 'rm -f "$dest/key" "$dest/hosts"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$dest/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$dest/hosts"
+          [[ "$TARGET_USER" =~ ^[a-z_][a-z0-9_-]*$ && "$TARGET_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+          ssh -T -F /dev/null -i "$dest/key" -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o ConnectTimeout=20 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dest/hosts" \
+            "$TARGET_USER@$TARGET_HOST" deploy < "$RUNNER_TEMP/manifest.json" >/dev/null 2>&1 || {
+              status=$?
+              echo "Restricted deployment failed." >&2
+              exit "$status"
+            }
+          echo "Release and both component versions verified" >> "$GITHUB_STEP_SUMMARY"
+      - name: Report failure
+        if: failure()
+        run: echo "Deployment failed. Check the active versions before retrying." >> "$GITHUB_STEP_SUMMARY"

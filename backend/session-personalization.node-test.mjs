@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { createWeek3Routes } from './week3-sessions.mjs';
 import { createContextProfileRepository } from './context-profile-repository.mjs';
 import { resolveSessionPersonalization } from './session-personalization.mjs';
-import { createSessionServer } from './sessions.mjs';
+import { createSessionServer } from '../tests/admin-server.mjs';
 
 test('fresh snapshots use persisted session ownership and preserve each turn revision', () => {
   const db=new DatabaseSync(':memory:');

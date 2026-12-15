@@ -1,4 +1,4 @@
-name: general-project
+name: general-project-stage
 services:
   backend:
     image: ${COMPOSE_PROJECT_NAME:-general-project}-backend:local
@@ -11,6 +11,7 @@ services:
     volumes:
       - application-data:/app/data
     environment:
+      APP_ENV: STAGE
       OLLAMA_BASE_URL: "${OLLAMA_BASE_URL:-http://host.docker.internal:11434}"
       QDRANT_URL: http://qdrant:6333
       QDRANT_API_KEY: "${QDRANT_API_KEY:-}"
@@ -26,6 +27,8 @@ services:
       context: .
       dockerfile: infrastructure/Dockerfile
       target: frontend
+    environment:
+      APP_ENV: STAGE
     # Keep local-only API checks intact across the two processes.
     network_mode: "service:backend"
 volumes:

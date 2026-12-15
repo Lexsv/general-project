@@ -17,7 +17,7 @@ import {
   needsReconstruction,
   validateChatRag,
 } from "./conversational-rag.mjs";
-import { createSessionServer } from "./sessions.mjs";
+import { createSessionServer } from "../tests/admin-server.mjs";
 import { createKnowledgeDocuments } from "./knowledge-documents.mjs";
 import { createChunkStore } from "./knowledge-chunk-store.mjs";
 import { defaults } from "../shared/knowledge-chunk-config.ts";

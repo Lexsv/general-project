@@ -116,3 +116,24 @@ out
 !/examples/knowledge-base/negative/corrupt.pdf
 !/examples/knowledge-base/negative/image-only.pdf
 !/examples/knowledge-base/positive/northline-field-manual.pdf
+
+# Local release evidence and deployment overrides
+.release/
+__pycache__/
+*.pyc
+
+# Android tooling, outputs and signing material
+.gradle/
+.kotlin/
+local.properties
+*.apk
+*.aab
+*.idsig
+*.avd/
+*.jks
+*.keystore
+*.iml
+captures/
+
+keystore.properties
+signing.properties

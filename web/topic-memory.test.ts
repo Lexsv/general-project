@@ -4,7 +4,7 @@ import type { HistoryEvent } from '../shared/conversation-history';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createSessionServer } from '../backend/sessions.mjs';
+import { createSessionServer } from '../tests/admin-server.mjs';
 
 const assess=async()=>({tokens:10,limit:10000});
 const message=(id:string,role:'user'|'assistant',text:string,sequence:number,sessionId='session-a'):HistoryEvent=>({id:`event-${id}`,sessionId,sequence,type:'message',payload:{id,conversationId:sessionId,runId:'run',createdAt:1,role,type:'text',text}});

@@ -18,7 +18,7 @@ import {
   retryAfterMs,
   safeToolObservation,
 } from "../shared/execution-policy.ts";
-import { createSessionServer } from "./sessions.mjs";
+import { createSessionServer } from "../tests/admin-server.mjs";
 import { createDevManagerMock } from "../shared/dev-manager-mock.ts";
 
 function fixture(t, options = {}) {

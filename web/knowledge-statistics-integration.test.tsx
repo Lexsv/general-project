@@ -4,7 +4,7 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { createSessionServer } from "../backend/sessions.mjs";
+import { createSessionServer } from "../tests/admin-server.mjs";
 // Isolated backend fixture is an untyped JavaScript module.
 // @ts-expect-error The server module has no TypeScript declaration.
 import { createQueryHistory } from "../backend/knowledge-query-history.mjs";

@@ -33,7 +33,7 @@ export function createChatCommands(db, store, makeAdapter, compatibility, option
   const busy = new Map();
   const foundation = options.week4Execution;
 
-  async function submit(s, body, {interactive = false, requireExecution = false, trace, stream} = {}) {
+  async function submit(s, body, {interactive = false, requireExecution = false, trace, stream, mobileAccess} = {}) {
     const input = validate(body, s, options.providerAvailable);
     if (input.rag?.enabled && input.rag.retrievalMode !== "lexical")
       input.embeddingAssignment = options.embeddingAssignment?.();
@@ -90,7 +90,7 @@ export function createChatCommands(db, store, makeAdapter, compatibility, option
         if (!profile.ok) throw new InvariantError(503, "The chat profile could not be loaded.");
         if (profile.data.profileId !== "general") prepared = options.turnContexts.create(refs);
       }
-      const perform = () => executeChatTurn(db, store, s, rules, input, makeAdapter, compatibility, options, trace, durable);
+      const perform = () => executeChatTurn(db, store, s, rules, input, makeAdapter, compatibility, mobileAccess ? {...options,mobileAccess} : options, trace, durable);
       const result = await durable.within(perform);
       stream?.signal.removeEventListener("abort",cancel);
       // The answer is already committed. A detector failure must not invalidate

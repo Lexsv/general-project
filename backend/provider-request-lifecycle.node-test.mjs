@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { createSessionServer } from "./sessions.mjs";
+import { createSessionServer } from "../tests/admin-server.mjs";
 
 test("closing an interactive saved-provider request aborts its outbound fetch", { timeout: 5000 }, async t => {
   const dir = await mkdtemp(join(tmpdir(), "buffered-request-"));

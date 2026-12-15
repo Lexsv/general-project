@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createSessionServer } from '../backend/sessions.mjs';
+import { createSessionServer } from '../tests/admin-server.mjs';
 import { ManagerAgent, createManagerConversation, type ManagerLlmMessage } from '../shared/manager-agent';
 import { HistoryWriter, restoreHistory } from '../shared/conversation-history';
 import type { HistoryEvent } from '../shared/conversation-history';

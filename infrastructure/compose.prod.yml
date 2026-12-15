@@ -1,0 +1,55 @@
+name: general-project-prod
+x-runtime: &runtime
+  platform: linux/amd64
+  restart: unless-stopped
+  user: node
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  stop_grace_period: 2m
+x-health: &health
+  interval: 10s
+  timeout: 5s
+  retries: 6
+  start_period: 15s
+services:
+  backend:
+    <<: *runtime
+    image: ${BACKEND_REPOSITORY:-ghcr.io/lexsv/general-project-backend}@sha256:${BACKEND_SHA256:?Use the release controller}
+    environment:
+      APP_ENV: PROD
+      TZ: ${TZ:-UTC}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://127.0.0.1:11434}
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_API_KEY: ${QDRANT_API_KEY:-}
+      DAY18_INSTRUCTION_DETECTOR_PROVIDER: ${DAY18_INSTRUCTION_DETECTOR_PROVIDER:-}
+      DAY18_INSTRUCTION_DETECTOR_MODEL: ${DAY18_INSTRUCTION_DETECTOR_MODEL:-}
+    ports:
+      - "127.0.0.1:${APP_PORT:-8085}:8080"
+    volumes:
+      - application-data:/app/data
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3018/api/health').then(r=>process.exit(r.ok?0:1))"]
+  frontend:
+    <<: *runtime
+    image: ${WEB_REPOSITORY:-ghcr.io/lexsv/general-project-web}@sha256:${WEB_SHA256:?Use the release controller}
+    environment:
+      APP_ENV: PROD
+      PRIVATE_HTTPS_ORIGIN: ${PRIVATE_HTTPS_ORIGIN:-}
+    network_mode: service:backend
+    read_only: true
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/').then(r=>process.exit(r.ok?0:1))"]
+  qdrant:
+    profiles: [vectors]
+    image: qdrant/qdrant:v1.20.2
+    restart: unless-stopped
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:-}
+      QDRANT__TELEMETRY_DISABLED: "true"
+    volumes:
+      - vectors:/qdrant/storage
+volumes:
+  application-data:
+  vectors:

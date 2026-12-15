@@ -123,6 +123,7 @@ export async function executeChatTurn(
 ) {
   const table = "week3_history_events";
   const sessions = "week3_sessions";
+  const restricted = week3Options.mobileAccess;
   function block(rule) {
     const createdAt = Date.now();
     const message = {
@@ -132,10 +133,16 @@ export async function executeChatTurn(
     // Persist the display-only question and the retry receipt together.
     db.exec("BEGIN IMMEDIATE");
     try {
+      if (restricted && (!restricted() || durable?.ctx.controller.signal.aborted))
+        throw new InvariantError(403, "Session expired.");
       store.record(s, input, rule, "blocked");
       db.prepare(`INSERT INTO ${table}(id,sessionId,sequence,type,payload)
         SELECT ?, ?, COALESCE(MAX(sequence),0)+1, 'message', ? FROM ${table} WHERE sessionId=?`)
-        .run(`blocked:${s.id}:${input.turnId}`, s.id, JSON.stringify(message), s.id);
+        .run(`${restricted ? "mobile-blocked" : "blocked"}:${s.id}:${input.turnId}`, s.id, JSON.stringify(message), s.id);
+      // Only a server-authorized mobile block can move the disclosure cursor.
+      if (restricted) db.prepare(`UPDATE mobile_chats SET through_sequence=(
+        SELECT MAX(sequence) FROM week3_history_events WHERE sessionId=?
+      ) WHERE id=?`).run(s.id,s.id);
       db.prepare(`UPDATE ${sessions} SET updatedAt=? WHERE id=?`).run(createdAt, s.id);
       db.exec("COMMIT");
     } catch (error) {
@@ -164,7 +171,9 @@ export async function executeChatTurn(
   const readMemoryRevision = () => db.prepare("SELECT revision FROM week3_session_memory WHERE sessionId=?").get(s.id)?.revision ?? 0;
   const initialMemoryRevision = readMemoryRevision();
   const initialRules = ruleRevision();
+  const denyTool = () => { throw new InvariantError(403,"Mobile tool access denied."); };
   const ensureCurrent = () => {
+    if (restricted && !restricted()) throw new InvariantError(403,"Session expired.");
     if (durable?.ctx.controller.signal.aborted) throw new InvariantError(409, "Execution cancelled.");
     if (durable?.taskCurrent && !durable.taskCurrent()) throw new InvariantError(403, "Scheduled task authorization was revoked.");
     if (
@@ -262,9 +271,9 @@ export async function executeChatTurn(
       complete: (args) => {
         ensureCurrent();
         return adapter.complete({
-          ...args,
+          ...args, ...(restricted && {tools:[]}),
           messages: active.length ? [instruction, ...args.messages] : args.messages,
-        });
+        }).then(result => restricted && result.toolCalls?.length ? denyTool() : result);
       },
       context: adapter.context && {
         ...adapter.context,
@@ -287,7 +296,7 @@ export async function executeChatTurn(
   const derivedRules = memoryRules(rules);
   if (trace) trace.stage = "manager_initialization";
   const tools = createBuiltInToolRegistry();
-  const functions = db.prepare("SELECT * FROM custom_functions").all();
+  const functions = restricted ? [] : db.prepare("SELECT * FROM custom_functions").all();
   tools.replaceCustomTools(functions.map(executableFunction));
   const base = createManagerConversation(metadata.title);
   Object.assign(base.conversation, {
@@ -310,7 +319,7 @@ export async function executeChatTurn(
     return !!original && isDeepStrictEqual(original,
       db.prepare("SELECT * FROM custom_functions WHERE id=?").get(id));
   });
-  await durable?.refreshExpiredCatalogs();
+  if (!restricted) await durable?.refreshExpiredCatalogs();
   const staged = [];
   if (trace) trace.stage = "manager_turn";
   if (input.rag?.enabled) void stream?.publish({type:"stage",stage:"retrieval"});
@@ -321,7 +330,7 @@ export async function executeChatTurn(
     ...memory.options,
     ...(conversationalRag && {answerRequest:(request,invoke)=>conversationalRag.complete(request,invoke,adapter)}),
     onRoute: route => { if (durable?.ctx.turnDiagnostics) durable.ctx.turnDiagnostics.route = route; },
-    ...(durable && {journalSummary:durable.journalSummary,sessionTools:()=>durable.managerTools(),executeDurably: operation=>durable.tool(operation,ensureCurrent)}),
+    ...(durable && {journalSummary:durable.journalSummary,sessionTools:restricted ? ()=>({tools:[],plan:denyTool}) : ()=>durable.managerTools(),executeDurably: restricted ? denyTool : operation=>durable.tool(operation,ensureCurrent)}),
     personalizationSnapshot: profile?.data,
     receiptRequiredLiterals: rules.map(r => classifyRule(r.text)).filter(r => r.type === "required_literal").map(r => r.term),
     onEvent: async (event) => {
@@ -488,6 +497,10 @@ export async function executeChatTurn(
         (typeof answer === "string" &&
           !answer.replaceAll(REDACTION, "").match(/[\p{L}\p{N}]/u));
       store.record(s, input, enforced, suppressed ? "withheld" : "redacted");
+    }
+    if (restricted) {
+      // Advance the mobile disclosure boundary atomically with its validated turn.
+      db.prepare("UPDATE mobile_chats SET through_sequence=? WHERE id=?").run(seq, s.id);
     }
     durable?.committed(result.usedJournalFallback);
     commitProposalReceipt(db,s.id,input,!!enforced);
