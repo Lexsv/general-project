@@ -57,9 +57,19 @@ def main(revision, web, backend):
         receipt[name] = local
         receipt["configs"][name] = config
         receipt["layers"][name] = layers
-    pending = RECEIPT.with_suffix(".tmp")
+    import mobile_release
+    evidence = json.loads(Path(".release/mobile.json").read_text())
+    temporary = evidence["signing"] == "temporary"
+    mobile_release.checked(evidence, revision, official=not temporary)
+    receipt["android"] = evidence
+    destination = RECEIPT
+    if temporary:
+        destination = Path(".release/candidate.json")
+        receipt["checks"] = "test-only"
+        print("Temporary certificate. Official publication blocked.")
+    pending = destination.with_suffix(".tmp")
     pending.write_text(json.dumps(receipt, indent=2))
-    pending.replace(RECEIPT)
+    pending.replace(destination)
 
 
 if __name__ == "__main__":

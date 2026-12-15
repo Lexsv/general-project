@@ -58,7 +58,14 @@ def selected(release):
     if not release:
         release = json.loads(Path("releases/current.yml").read_text())["release"]
     path = Path("releases") / version(release) / "manifest.yml"
-    m = validate(json.loads(path.read_text()))
+    import mobile_release
+    full = json.loads(path.read_text())
+    android = mobile_release.validate(full.pop("android"))
+    m = validate(full)
+    run("git", "merge-base", "--is-ancestor", android["source"], m["source"])
+    for key, filename in (("version", "VERSION"), ("versionCode", "VERSION_CODE")):
+        require(output("git", "show", android["source"] + ":mobile/" + filename) == str(android[key]),
+                "Android version differs from build source")
     require(m["release"] == release, "Release path mismatch")
     run("git", "merge-base", "--is-ancestor", m["source"], "HEAD")
     for name in COMPONENTS:
@@ -167,6 +174,15 @@ def publish(release):
     receipt = json.loads(RECEIPT.read_text())
     revision = output("git", "rev-parse", "HEAD")
     require(receipt["source"] == revision and receipt["checks"] == "passed", "Re-run pnpm verify")
+    import mobile_release
+    android = mobile_release.checked(receipt["android"], revision)
+    for previous in Path("releases").glob("*/manifest.yml"):
+        record = json.loads(previous.read_text())
+        if record.get("status") == "verified" and "android" in record:
+            old = mobile_release.validate(record["android"])
+            require(android["certificateSha256"] == old["certificateSha256"] and
+                    (android == old or android["versionCode"] > old["versionCode"] and
+                     android["version"] != old["version"]), "Signing identity or versionCode conflict")
     manifest = dict(release=release, source=revision, configVersion=CONFIG, platform=PLATFORM, status="verified")
     for name in COMPONENTS:
         number = version(Path(name, "VERSION").read_text().strip())
@@ -185,7 +201,7 @@ def publish(release):
             run("docker", "push", "--platform", PLATFORM, tag)
         manifest[name]["digest"] = verify_registry(tag, name, manifest[name]["version"], receipt)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(validate(manifest), indent=2) + "\n")
+    path.write_text(json.dumps(dict(validate(manifest), android=android), indent=2) + "\n")
     print("Review", path, "before separately updating releases/current.yml")
 
 

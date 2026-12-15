@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-rm -f .release/verified.json .release/verified.tmp
+rm -f .release/candidate.json .release/mobile.json .release/verified.json .release/verified.tmp
 mkdir -p .release
 export PATH="/usr/bin:$PATH"
 revision=$(git rev-parse HEAD)
@@ -95,5 +95,8 @@ for component in web backend; do
 done
 trap - EXIT
 cleanup
+clean
+source mobile/env.sh
+pnpm verify:mobile
 clean
 python3 infrastructure/scan.py "$revision" "$web" "$backend"

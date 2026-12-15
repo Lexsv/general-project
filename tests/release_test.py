@@ -11,6 +11,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path("infrastructure").resolve()))
 import release
 import scan
+import mobile_release as mobile
 
 
 class ReleaseTests(unittest.TestCase):
@@ -195,6 +196,8 @@ class RegistryTests(unittest.TestCase):
                 Path(name).mkdir()
                 Path(name, "VERSION").write_text("0.0.1")
             release.RECEIPT.parent.mkdir()
+            self.receipt["android"] = {}
+            stack.enter_context(patch("mobile_release.checked", return_value={}))
             release.RECEIPT.write_text(json.dumps(self.receipt))
             revision = "b" * 40 if stale else self.receipt["source"]
             stack.enter_context(patch("release.output", side_effect=["", revision]))
@@ -266,6 +269,52 @@ class OperationalTests(unittest.TestCase):
                 self.assertEqual(result.returncode, code)
                 self.assertEqual(result.stdout, b"")
                 self.assertEqual(result.stderr, b"Restricted deployment failed.\n" if code else b"")
+
+
+class MobileTests(unittest.TestCase):
+    def setUp(self):
+        self.item = mobile.component("0.0.1", 1, "a"*40, "b"*64, "c"*64)
+        self.evidence = dict(artifact=self.item, checks=mobile.CHECKS, signing="owner")
+
+    def test_manifest_fields(self):
+        self.assertEqual(mobile.validate(self.item), self.item)
+        for key in self.item:
+            with self.subTest(key=key), self.assertRaises((ValueError, KeyError)):
+                mobile.validate({k:v for k,v in self.item.items() if k != key})
+
+    def test_device_and_distribution(self):
+        for key, value in dict(versionCode=True, testedApi=35, minApi=28, package="other",
+                               distribution="https://example.invalid/", sha256="missing").items():
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                mobile.validate(dict(self.item, **{key:value}))
+
+    def test_mobile_receipt(self):
+        with patch.dict(os.environ, ANDROID_RELEASE_CERT_SHA256="c"*64), patch.object(
+                mobile, "inspect", return_value=self.item) as inspect:
+            self.assertEqual(mobile.checked(self.evidence, "a"*40), self.item)
+            for delta in (dict(checks=[]), dict(signing="temporary"),
+                          dict(artifact=dict(self.item, certificateSha256="f"*64))):
+                with self.assertRaises(ValueError):
+                    mobile.checked(dict(self.evidence, **delta), "a"*40)
+            with self.assertRaises(ValueError):
+                mobile.checked(self.evidence, "d"*40)
+            for key, value in (("sha256", "d"*64), ("version", "0.0.2"), ("versionCode", 2)):
+                inspect.return_value = dict(self.item, **{key:value})
+                with self.assertRaises(ValueError):
+                    mobile.checked(self.evidence, "a"*40)
+            for exc in (FileNotFoundError(), subprocess.CalledProcessError(1, "apksigner")):
+                inspect.side_effect = exc
+                with self.assertRaises(type(exc)):
+                    mobile.checked(self.evidence, "a"*40)
+
+    def test_server_projection(self):
+        server = json.loads(Path("releases/0.0.1/manifest.yml").read_text())
+        server.update(status="verified", source="a"*40)
+        for name in release.COMPONENTS:
+            server[name].update(digest="sha256:"+"a"*64, image=release.repo(name))
+        with patch.object(Path, "read_text", return_value=json.dumps(dict(server, android=self.item))), \
+                patch.object(release, "run"), patch.object(release, "output", side_effect=["0.0.1","1","0.0.1","0.0.1"]):
+            self.assertEqual(release.selected("0.0.1"), server)
 
 
 if __name__ == "__main__":

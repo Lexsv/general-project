@@ -7,7 +7,7 @@ This standalone project is based on the reviewed General Project export from AI 
 | web | Vite entry point, interface, browser state and colocated Vitest tests |
 | backend | Native Node ESM services, SQLite persistence, provider and MCP transports, integration tests |
 | shared | Common contracts, provider registry, routing dependencies, validation and accounting |
-| mobile | Reserved for a future client |
+| mobile | [Android WebView client and emulator QA](mobile/README.md) |
 | infrastructure | Local container entry points, Dockerfile, backend packaging and optional vector service |
 | tests | Cross-component checks including backend version and origin protection |
 | docs | Built-in static reports and evaluation fixtures |
@@ -58,7 +58,7 @@ The default tests use isolated fixtures. Two opt-in Qdrant mutation tests requir
 
 ## Maintenance and license
 
-- **SSE-01** remains a separate review follow-up for streaming. Track its reproduction, scope and regression coverage independently of this extraction.
+- **SSE-01** is covered by the frontend disconnect regression in `tests/proxy.node-test.mjs`. See [Android lifecycle behavior](mobile/README.md).
 - **Dependency maintenance** is a separate work item. Review advisories and validate updates against the full test suite before changing the lockfile.
 
 General Project is distributed under the [MIT License](LICENSE). Third-party dependencies retain their respective licenses.
