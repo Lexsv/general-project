@@ -85,6 +85,7 @@ for component in web backend; do
   id=$backend
   if [[ $component == web ]]; then id=$web; fi
   docker save "$id" > .release/check.tar
+  python3 infrastructure/release.py bind-archive "$component"
   docker run --rm -v general-project-trivy-cache:/root/.cache/trivy \
     -v "$PWD/.release/check.tar:/image.tar:ro" aquasec/trivy:0.77.0 image \
     --scanners vuln,secret --quiet --format json --input /image.tar >".release/$component.json"

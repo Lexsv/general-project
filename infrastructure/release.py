@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tarfile
 import urllib.request
 
 COMPONENTS = ("web", "backend")
@@ -74,6 +75,24 @@ def inspect_image(ref, revision, name, number):
         require(labels.get("org.opencontainers.image." + field) == expected, "Incorrect image " + field)
     require(info["Config"]["User"] == "node", "Expected non-root image")
     return info["Id"]
+
+
+def bind_archive(component):
+    # Some Docker drivers return only the manifest digest in BuildKit metadata.
+    require(component in COMPONENTS, "Unknown component")
+    path = Path(".release", component + "-build.json")
+    build = json.loads(path.read_text())
+    if "containerimage.config.digest" in build:
+        return
+    digest = build["containerimage.digest"]
+    require(re.fullmatch(SHA, digest), "Invalid manifest digest")
+    with tarfile.open(".release/check.tar", "r:") as archive:
+        blob = archive.getmember("blobs/sha256/" + digest[7:])
+        require(blob.isfile() and blob.size < 1024 * 1024, "Expected an image manifest")
+        raw = archive.extractfile(blob).read()
+    require("sha256:" + hashlib.sha256(raw).hexdigest() == digest, "Image manifest hash mismatch")
+    build["containerimage.config.digest"] = json.loads(raw)["config"]["digest"]
+    path.write_text(json.dumps(build))
 
 
 def verified_config(local, build, scanned):
@@ -173,6 +192,8 @@ if __name__ == "__main__":
     elif command == "deploy":
         os.chdir(Path(__file__).resolve().parent)
         deploy(json.loads(sys.stdin.buffer.read(8193)))
+    elif command == "bind-archive":
+        bind_archive(*args)
     elif command == "health":
         health(int(args[0]), {n: Path(n, "VERSION").read_text().strip() for n in COMPONENTS}, args[1])
     else:
