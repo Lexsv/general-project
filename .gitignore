@@ -121,3 +121,16 @@ out
 .release/
 __pycache__/
 *.pyc
+
+# Android tooling, outputs and signing material
+.gradle/
+.kotlin/
+local.properties
+*.apk
+*.aab
+*.idsig
+*.avd/
+*.jks
+*.keystore
+*.iml
+captures/

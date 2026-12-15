@@ -124,3 +124,13 @@
 **/*.pdf
 !backend/credentials.mjs
 !backend/credentials.d.mts
+
+**/*.apk
+**/*.aab
+**/*.idsig
+**/*.avd
+**/*.keystore
+**/*.jks
+**/.gradle
+**/.kotlin
+**/local.properties
