@@ -1,0 +1,21 @@
+<resources>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#1558A0</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_app</item>
+        <item name="android:windowSplashScreenBackground">#FFFFFF</item>
+    </style>
+    <string name="app_name">General Project</string>
+    <string name="mobile_version">M: %1$s</string>
+    <string name="settings">Server settings</string>
+    <string name="retry">Retry</string>
+    <string name="connect">Connect</string>
+    <string name="address">HTTPS server address</string>
+    <string name="invalid">Enter a valid HTTPS origin without a path or credentials.</string>
+    <string name="unavailable">Server unavailable. Check the connection and server address.</string>
+    <string name="certificate">Cannot verify the server certificate.</string>
+    <string name="blocked">Only links on the configured server can open here.</string>
+    <string name="error">Document transfer failed.</string>
+    <string name="saved">Document saved</string>
+</resources>
