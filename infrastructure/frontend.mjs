@@ -19,8 +19,27 @@ const frontend = createServer(async (req, res) => {
   if(url.pathname.startsWith('/api/')) {
     const headers={...req.headers,host:'localhost'};
     if(headers.origin) headers.origin='http://localhost';
-    const proxy=request({hostname:upstream.hostname,port:upstream.port || 80,path:url.pathname+url.search,method:req.method,headers}, upstream=>{res.writeHead(upstream.statusCode ?? 502,upstream.headers);upstream.pipe(res);});
-    proxy.on('error',()=>{if(!res.headersSent)res.writeHead(502);res.end();});req.pipe(proxy);return;
+    let response;
+    const proxy = request({hostname:upstream.hostname,port:upstream.port || 80,path:url.pathname+url.search,method:req.method,headers}, incoming => {
+      response = incoming;
+      if (res.destroyed) return incoming.destroy();
+      incoming.once('error', () => res.destroy());
+      res.writeHead(incoming.statusCode ?? 502, incoming.headers);
+      incoming.pipe(res);
+    });
+    res.once('close', () => {
+      if (res.writableFinished) return;
+      req.unpipe(proxy);
+      response?.destroy();
+      proxy.destroy();
+    });
+    proxy.once('error', () => {
+      if (res.destroyed) return;
+      if (res.headersSent) return res.destroy();
+      res.writeHead(502).end();
+    });
+    req.pipe(proxy);
+    return;
   }
   if(req.method!=='GET' && req.method!=='HEAD') {res.writeHead(405).end();return;}
   let path;
