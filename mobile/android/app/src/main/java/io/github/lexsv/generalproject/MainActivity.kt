@@ -25,6 +25,8 @@ class MainActivity : Activity() {
     private lateinit var progress: ProgressBar
     private lateinit var status: TextView
     private lateinit var retry: Button
+    private lateinit var recovery: LinearLayout
+    private lateinit var help: TextView
     private var origin: Origin? = null
     private var browser: WebView? = null
     private var upload: ValueCallback<Array<Uri>>? = null
@@ -57,7 +59,18 @@ class MainActivity : Activity() {
             setText(R.string.retry)
             setOnClickListener { origin?.let { open(it) } }
         }
-        listOf(progress, status, retry).forEach { it.visibility = View.GONE; root.addView(it) }
+        help = TextView(this)
+        recovery = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(status)
+            addView(help)
+            addView(retry)
+            addView(Button(this@MainActivity).apply {
+                setText(R.string.edit)
+                setOnClickListener { configure() }
+            })
+        }
+        listOf(progress, recovery).forEach { it.visibility = View.GONE; root.addView(it) }
         setContentView(root)
         onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
             val current = browser
@@ -102,8 +115,10 @@ class MainActivity : Activity() {
     private fun open(address: Origin) {
         dispose()
         origin = address
-        status.visibility = View.GONE
-        retry.visibility = View.GONE
+        retry.isEnabled = false
+        status.setText(R.string.connecting)
+        help.visibility = View.GONE
+        recovery.visibility = View.VISIBLE
         progress.visibility = View.VISIBLE
         val page = WebView(this)
         browser = page
@@ -141,7 +156,8 @@ class MainActivity : Activity() {
         }
         page.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView, value: Int) {
-                if (view !== browser || retry.visibility == View.VISIBLE) return
+                if (view !== browser || retry.isEnabled) return
+                if (value == 100) recovery.visibility = View.GONE
                 progress.progress = value
                 progress.visibility = if (value == 100) View.GONE else View.VISIBLE
             }
@@ -167,12 +183,14 @@ class MainActivity : Activity() {
     }
 
     private fun fail(view: WebView, message: Int) {
-        if (view !== browser || status.visibility == View.VISIBLE) return
+        if (view !== browser || retry.isEnabled) return
         view.visibility = View.GONE
         progress.visibility = View.GONE
         status.setText(message)
-        status.visibility = View.VISIBLE
-        retry.visibility = View.VISIBLE
+        help.setText(if (message == R.string.certificate) R.string.tls_help else R.string.recovery)
+        help.visibility = View.VISIBLE
+        recovery.visibility = View.VISIBLE
+        retry.isEnabled = true
     }
 
     private fun notice(message: Int) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()

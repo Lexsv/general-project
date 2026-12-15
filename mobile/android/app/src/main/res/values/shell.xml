@@ -9,11 +9,15 @@
     <string name="app_name">General Project</string>
     <string name="mobile_version">M: %1$s</string>
     <string name="settings">Server settings</string>
-    <string name="retry">Retry</string>
+    <string name="retry">Retry connection</string>
     <string name="connect">Connect</string>
     <string name="address">HTTPS server address</string>
     <string name="invalid">Enter a valid HTTPS origin without a path or credentials.</string>
-    <string name="unavailable">Server unavailable. Check the connection and server address.</string>
+    <string name="unavailable">Can’t reach the server</string>
+    <string name="connecting">Connecting…</string>
+    <string name="recovery">Check your connection and try again. If the address changed, edit it below.</string>
+    <string name="tls_help">Check the server address and certificate before trying again.</string>
+    <string name="edit">Edit server address</string>
     <string name="certificate">Cannot verify the server certificate.</string>
     <string name="blocked">Only links on the configured server can open here.</string>
     <string name="error">Document transfer failed.</string>

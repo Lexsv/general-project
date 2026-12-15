@@ -14,7 +14,7 @@ import {
 import { theme } from "../shared/theme";
 
 const Desktop = lazy(() => import("./main").then((m) => ({ default: m.App })));
-const Mobile = lazy(() => import("./mobile"));
+const Mobile = lazy(() => import("./mobile-access"));
 const mobile = location.pathname === "/mobile";
 
 function Access() {
@@ -33,7 +33,8 @@ function Access() {
       });
     return () => controller.abort();
   }, []);
-  if (state === "MOBILE") return <Mobile />;
+  if (state === "MOBILE" || (mobile && state !== "loading"))
+    return <Mobile initial={state} />;
   if (state === "ADMIN" && !mobile) return <Desktop />;
   if (state === "loading") return <p role="status">Connecting…</p>;
   return (

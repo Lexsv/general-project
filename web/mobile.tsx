@@ -19,158 +19,54 @@ import Add from "@mui/icons-material/Add";
 import Send from "@mui/icons-material/Send";
 import Stop from "@mui/icons-material/Stop";
 import { AnswerMarkdown } from "./answer-markdown";
-import { readExecutionResponse } from "../shared/execution-stream-client";
-import {
-  reduceExecution,
-  type ExecutionProgress,
-} from "../shared/execution-events";
-
-type Message = { role: "user" | "assistant"; text: string };
-type Chat = { id: string; title: string };
-type Catalog = { chats: Chat[]; agents: { id: string; name: string }[] };
-const mode = (): "chat" | "playground" =>
-  location.hash === "#playground" ? "playground" : "chat";
-async function request(path: string, options?: RequestInit) {
-  const response = await fetch("/api/mobile" + path, {
-    cache: "no-store",
-    redirect: "error",
-    ...options,
-  });
-  if (response.status === 401) location.reload();
-  if (!response.ok) throw Error();
-  return response;
-}
-export default function Mobile() {
-  const [tab, select] = useState(mode);
-  const [catalog, setCatalog] = useState<Catalog>();
-  const [agent, pick] = useState("");
-  const [chat, open] = useState("");
-  const [messages, show] = useState<Message[]>([]);
-  const [trial, result] = useState<Message[]>([]);
-  const [draft, edit] = useState({ chat: "", playground: "" });
-  const [busy, working] = useState(true);
-  const [error, fail] = useState("");
-  const [delta, update] = useState("");
-  const abort = useRef<AbortController | null>(null);
+import { useMobileWorkspace } from "./mobile-workspace";
+export default function Mobile({
+  end,
+  refresh,
+}: {
+  end: () => void;
+  refresh: () => void;
+}) {
+  const {
+    tab,
+    isChat,
+    catalog,
+    chat,
+    agent,
+    messages,
+    trial,
+    text,
+    edit,
+    disabled,
+    history,
+    notice,
+    stopped,
+    open,
+    choose,
+    running,
+    delta,
+    submit,
+    stop,
+  } = useMobileWorkspace(end, refresh);
+  const busy = running || history === "loading";
+  const list = isChat
+    ? messages
+    : trial
+      ? [
+          { role: "user", text: trial.question },
+          { role: "assistant", text: trial.answer },
+        ]
+      : [];
+  const error =
+    !catalog || (isChat && history === "failed")
+      ? "Unable to restore conversation."
+      : isChat && history === "check"
+        ? stopped
+          ? "Stopped"
+          : "Delivery unconfirmed"
+        : "";
   const bottom = useRef<HTMLDivElement>(null);
-  const isChat = tab === "chat";
-  const list = isChat ? messages : trial;
-  const text = draft[tab];
-  const disabled = busy || !catalog || (!isChat && !agent);
-  useEffect(() => {
-    const change = () => {
-      if (abort.current) location.hash = tab;
-      else select(mode());
-    };
-    window.addEventListener("hashchange", change);
-    return () => window.removeEventListener("hashchange", change);
-  }, [tab]);
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    void (async () => {
-      const data: Catalog = await (await request("", { signal })).json();
-      if (signal.aborted) return;
-      setCatalog(data);
-      pick(data.agents[0]?.id ?? "");
-      open(data.chats[0]?.id ?? "");
-    })()
-      .catch(() => {
-        if (!signal.aborted) fail("Unable to load workspace.");
-      })
-      .finally(() => {
-        if (!signal.aborted) working(false);
-      });
-    return () => {
-      controller.abort();
-      abort.current?.abort();
-    };
-  }, []);
-  useEffect(() => {
-    if (!chat) {
-      show([]);
-      return;
-    }
-    const controller = new AbortController();
-    const { signal } = controller;
-    working(true);
-    show([]);
-    request("/chats/" + chat, { signal })
-      .then((r) => r.json())
-      .then((data) => {
-        if (!signal.aborted) show(data.messages);
-      })
-      .catch(() => {
-        if (!signal.aborted) fail("Unable to restore conversation.");
-      })
-      .finally(() => {
-        if (!signal.aborted) working(false);
-      });
-    return () => controller.abort();
-  }, [chat]);
-  useEffect(() => {
-    bottom.current?.scrollIntoView({ block: "nearest" });
-  }, [list, delta]);
-  async function submit() {
-    const question = text.trim();
-    if (!question || disabled || abort.current) return;
-    const controller = new AbortController();
-    abort.current = controller;
-    working(true);
-    fail("");
-    update("");
-    const post = (path: string, body: object) =>
-      request(path, {
-        method: "POST",
-        signal: controller.signal,
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "text/event-stream",
-        },
-        body: JSON.stringify(body),
-      });
-    let id = chat;
-    try {
-      if (isChat && !id) {
-        const created: Chat = await (
-          await post("/chats", { title: question.slice(0, 60) })
-        ).json();
-        id = created.id;
-        setCatalog((c) => c && { ...c, chats: [created, ...c.chats] });
-      }
-      let progress: ExecutionProgress | undefined;
-      const response = await readExecutionResponse(
-        await post(
-          isChat ? "/chats/" + id : "/playground",
-          isChat ? { question } : { question, agentId: agent },
-        ),
-        {
-          signal: controller.signal,
-          onEvent(event) {
-            progress = reduceExecution(progress, event);
-            update(progress.text);
-          },
-        },
-      );
-      if (!response.ok) throw Error();
-      const data = await response.json();
-      if (isChat) show(data.messages);
-      else
-        result([
-          { role: "user", text: question },
-          { role: "assistant", text: data.answer },
-        ]);
-      edit((previous) => ({ ...previous, [tab]: "" }));
-    } catch {
-      if (!controller.signal.aborted)
-        fail("Request interrupted. Check saved results before trying again.");
-    } finally {
-      if (isChat && id !== chat) open(id);
-      abort.current = null;
-      working(false);
-      update("");
-    }
-  }
+
   const choices = isChat ? catalog?.chats : catalog?.agents;
   return (
     <Stack
@@ -194,14 +90,7 @@ export default function Mobile() {
             disabled={busy || !choices?.length}
             label={isChat ? "Conversation" : "Agent"}
             value={isChat ? chat : agent}
-            onChange={(e) => {
-              fail("");
-              if (isChat) open(e.target.value);
-              else {
-                pick(e.target.value);
-                result([]);
-              }
-            }}
+            onChange={(e) => choose(e.target.value)}
           >
             <MenuItem value="">
               {isChat ? "New conversation" : "Select an agent"}
@@ -219,8 +108,6 @@ export default function Mobile() {
               disabled={busy}
               onClick={() => {
                 open("");
-                edit({ ...draft, chat: "" });
-                fail("");
               }}
             >
               <Add />
@@ -238,10 +125,15 @@ export default function Mobile() {
           overflowWrap: "anywhere",
         }}
       >
+        {notice}
         {error && (
           <Alert
             severity="error"
-            action={<Button onClick={() => location.reload()}>Reload</Button>}
+            action={
+              <Button onClick={() => open(catalog ? chat : undefined)}>
+                Check conversation
+              </Button>
+            }
           >
             {error}
           </Alert>
@@ -280,7 +172,7 @@ export default function Mobile() {
             )}
           </Box>
         ))}
-        {abort.current && <Typography alignSelf="flex-end">{text}</Typography>}
+        {running && <Typography alignSelf="flex-end">{text}</Typography>}
         {delta ? (
           <AnswerMarkdown text={delta} />
         ) : (
@@ -307,14 +199,10 @@ export default function Mobile() {
           value={text}
           disabled={disabled}
           slotProps={{ htmlInput: { maxLength: 8000 } }}
-          onChange={(e) => edit({ ...draft, [tab]: e.target.value })}
+          onChange={(e) => edit(e.target.value)}
         />
-        {abort.current ? (
-          <IconButton
-            key="stop"
-            aria-label="Stop"
-            onClick={() => abort.current?.abort()}
-          >
+        {running ? (
+          <IconButton key="stop" aria-label="Stop" onClick={() => stop()}>
             <Stop />
           </IconButton>
         ) : (
@@ -336,7 +224,6 @@ export default function Mobile() {
         value={tab}
         onChange={(_, next) => {
           location.hash = next;
-          fail("");
         }}
         sx={{ borderTop: 1, borderColor: "divider", flexShrink: 0 }}
       >
