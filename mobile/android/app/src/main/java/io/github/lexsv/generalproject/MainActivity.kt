@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Bundle
@@ -25,52 +27,109 @@ class MainActivity : Activity() {
     private lateinit var progress: ProgressBar
     private lateinit var status: TextView
     private lateinit var retry: Button
-    private lateinit var recovery: LinearLayout
+    private lateinit var recovery: ScrollView
     private lateinit var help: TextView
     private var origin: Origin? = null
     private var browser: WebView? = null
     private var upload: ValueCallback<Array<Uri>>? = null
     private var download: String? = null
 
+    private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
+    private fun panel(fill: String, radius: Int, border: String) = GradientDrawable().apply {
+        setColor(Color.parseColor(fill))
+        cornerRadius = dp(radius).toFloat()
+        setStroke(dp(1), Color.parseColor(border))
+    }
+
+    // A one-way layout hint only. No JavaScript interface or page data access.
+    private var ime = false
+    private fun updateKeyboard() {
+        browser?.evaluateJavascript("document.documentElement.toggleAttribute('data-ime', $ime)", null)
+    }
+
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         window.setDecorFitsSystemWindows(false)
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#F5F8FD"))
             setOnApplyWindowInsetsListener { view, insets ->
                 val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
                 view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+                val shown = insets.isVisible(WindowInsets.Type.ime())
+                if (ime != shown) {
+                    ime = shown
+                    updateKeyboard()
+                }
                 WindowInsets.CONSUMED
             }
         }
-        val toolbar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        toolbar.addView(TextView(this).apply {
-            text = getString(R.string.mobile_version, BuildConfig.VERSION_NAME)
-            gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(0, -2, 1f))
-        toolbar.addView(Button(this, null, android.R.attr.borderlessButtonStyle).apply {
-            setText(R.string.settings)
-            setOnClickListener { configure() }
-        })
+        val toolbar = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), 0, dp(4), 0)
+            addView(ImageView(context).apply { setImageResource(R.drawable.ic_app) }, dp(24), dp(24))
+            addView(TextView(context).apply {
+                text = getString(R.string.app_name)
+                setPadding(dp(8), 0, 0, 0)
+                setTextColor(Color.parseColor("#102448"))
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(ImageButton(context, null, android.R.attr.borderlessButtonStyle).apply {
+                contentDescription = getString(R.string.settings)
+                setImageResource(R.drawable.ic_server)
+                setOnClickListener { configure() }
+            }, dp(48), dp(48))
+        }
         root.addView(toolbar)
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
-        status = TextView(this).apply { gravity = Gravity.CENTER }
-        retry = Button(this).apply {
-            setText(R.string.retry)
-            setOnClickListener { origin?.let { open(it) } }
+        status = TextView(this).apply {
+            textSize = 22f
+            setTextColor(Color.parseColor("#102448"))
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        help = TextView(this)
-        recovery = LinearLayout(this).apply {
+        help = TextView(this).apply {
+            textSize = 16f
+            setTextColor(Color.parseColor("#4F6079"))
+            setPadding(0, dp(8), 0, dp(16))
+        }
+        fun action(primary: Boolean) = Button(this).apply {
+            isAllCaps = false
+            minHeight = dp(48)
+            background = if (primary) panel("#1553D3", 8, "#1553D3") else panel("#FFFFFF", 8, "#798BA4")
+            setTextColor(Color.parseColor(if (primary) "#FFFFFF" else "#102448"))
+        }
+        retry = action(true).apply {
+            setText(R.string.retry)
+            setOnClickListener { if (isEnabled) origin?.let { open(it) } }
+        }
+        val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            background = panel("#FFFFFF", 12, "#D7E1EF")
+            setPadding(dp(20), dp(24), dp(20), dp(20))
+            addView(ImageView(context).apply {
+                setImageResource(android.R.drawable.ic_dialog_alert)
+                setColorFilter(Color.parseColor("#1553D3"))
+                background = panel("#E4EEFF", 12, "#E4EEFF")
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+            }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { bottomMargin = dp(12) })
             addView(status)
             addView(help)
-            addView(retry)
-            addView(Button(this@MainActivity).apply {
+            addView(retry, -1, -2)
+            addView(action(false).apply {
                 setText(R.string.edit)
                 setOnClickListener { configure() }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        }
+        progress.visibility = View.GONE
+        root.addView(progress)
+        recovery = ScrollView(this).apply {
+            visibility = View.GONE
+            addView(card, FrameLayout.LayoutParams(-1, -2).apply {
+                setMargins(dp(16), dp(52), dp(16), dp(16))
             })
         }
-        listOf(progress, recovery).forEach { it.visibility = View.GONE; root.addView(it) }
+        root.addView(recovery, -1, -2)
         setContentView(root)
         onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
             val current = browser
@@ -87,7 +146,7 @@ class MainActivity : Activity() {
             setText(origin?.url)
             selectAll()
         }
-        val dialog = AlertDialog.Builder(this).setTitle(R.string.settings).setView(input)
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.settings).setMessage(getString(R.string.mobile_version, BuildConfig.VERSION_NAME)).setView(input)
             .setPositiveButton(R.string.connect, null).setNegativeButton(android.R.string.cancel, null).show()
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val address = Origin.parse(input.text.toString(), BuildConfig.DEBUG)
@@ -134,6 +193,9 @@ class MainActivity : Activity() {
             setSupportMultipleWindows(false)
         }
         page.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) {
+                if (view === browser) updateKeyboard()
+            }
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (address.allowsResource(request.url.toString(), request.isForMainFrame, BuildConfig.DEBUG)) return false
                 notice(R.string.blocked)

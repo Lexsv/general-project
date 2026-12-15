@@ -32,6 +32,7 @@ export function useMobileWorkspace(end: () => void, refresh: () => void) {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const pending = useRef(new Map<string, Pending>());
   const [trial, result] = useState<Trial>();
+  const [confirmed, keep] = useState<Trial>();
   const [running, working] = useState(false);
   const [delta, update] = useState("");
   const read = useRef<AbortController | null>(null);
@@ -131,6 +132,7 @@ export function useMobileWorkspace(end: () => void, refresh: () => void) {
     else if (id !== agent) {
       setAgent(id);
       result(undefined);
+      keep(undefined);
     }
   }
   async function submit() {
@@ -173,8 +175,15 @@ export function useMobileWorkspace(end: () => void, refresh: () => void) {
       if (!response.ok) throw Error();
       const data = await response.json();
       if (isChat) show(data.messages);
-      else
-        result({ ...trialInfo, answer: data.answer, status: "Run complete" });
+      else {
+        const complete: Trial = {
+          ...trialInfo,
+          answer: data.answer,
+          status: "Run complete",
+        };
+        result(complete);
+        keep(complete);
+      }
       setDrafts((d) => ({ ...d, [isChat ? id : "playground"]: "" }));
     } catch {
       if (isChat) {
@@ -193,7 +202,12 @@ export function useMobileWorkspace(end: () => void, refresh: () => void) {
       // A cancelled SSE terminal may indicate a revoked grant. Only retry a read.
       if (!signal.aborted) {
         try {
-          const data: Catalog = await (await request("", signal)).json();
+          const data: Catalog = await (
+            await request(
+              "",
+              AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+            )
+          ).json();
           if (
             (isChat && id && !data.chats.some((x) => x.id === id)) ||
             (!isChat && !data.agents.some((x) => x.id === agent))
@@ -224,6 +238,7 @@ export function useMobileWorkspace(end: () => void, refresh: () => void) {
     stopped: pending.current.get(chat)?.stopped,
     messages,
     trial,
+    confirmed,
     text,
     edit,
     disabled,
