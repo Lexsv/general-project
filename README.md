@@ -39,7 +39,7 @@ Each component follows Semantic Versioning 2.0.0 (MAJOR.MINOR.PATCH). Change onl
 
 - `pnpm build:web` runs TypeScript checks and builds `dist/web`. Vite injects `web/VERSION` into the bundle. Rebuild or restart Vite after changing it.
 - `pnpm build:backend` packages the native modules and `backend/VERSION` in `dist/api` and verifies module loading. Node reads the version at process startup. Restart the backend after changing it. The Docker runtime copies these modules into its application root. Keep persistent data outside build output.
-- `pnpm build` builds both. A GET to `/api/version` returns `{"version":"0.0.1"}` for the initial backend. The sidebar shows F for the web build and B for the running backend. It refreshes on startup, focus and reconnection and retries after unavailable responses.
+- `pnpm build` builds both. A GET to `/api/version` returns `{"version":"0.0.1","environment":"STAGE"}` for the initial local backend. The sidebar shows F for the web build and B for the running backend. It refreshes on startup, focus and reconnection and retries after unavailable responses.
 
 ## Release management
 

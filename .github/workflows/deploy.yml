@@ -64,14 +64,15 @@ jobs:
         with:
           oauth-client-id: ${{ secrets.TS_CLIENT_ID }}
           oauth-secret: ${{ secrets.TS_CLIENT_SECRET }}
-          tags: ${{ vars.TS_DEPLOY_TAG }}
+          log-mode: quiet
+          tags: ${{ secrets.TS_DEPLOY_TAG }}
       - name: Send manifest to restricted deploy command
         if: steps.selection.outputs.deploy == 'yes'
         env:
           DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
           KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-          TARGET_HOST: ${{ vars.DEPLOY_HOST }}
-          TARGET_USER: ${{ vars.DEPLOY_USER }}
+          TARGET_HOST: ${{ secrets.DEPLOY_HOST }}
+          TARGET_USER: ${{ secrets.DEPLOY_USER }}
         run: |
           set -euo pipefail
           umask 077
@@ -80,10 +81,13 @@ jobs:
           printf '%s\n' "$DEPLOY_KEY" > "$dest/key"
           printf '%s\n' "$KNOWN_HOSTS" > "$dest/hosts"
           [[ "$TARGET_USER" =~ ^[a-z_][a-z0-9_-]*$ && "$TARGET_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
-          tailscale ping --timeout=15s --c=1 "$TARGET_HOST"
           ssh -T -F /dev/null -i "$dest/key" -o BatchMode=yes -o IdentitiesOnly=yes \
             -o ConnectTimeout=20 -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dest/hosts" \
-            "$TARGET_USER@$TARGET_HOST" deploy < "$RUNNER_TEMP/manifest.json"
+            "$TARGET_USER@$TARGET_HOST" deploy < "$RUNNER_TEMP/manifest.json" >/dev/null 2>&1 || {
+              status=$?
+              echo "Restricted deployment failed." >&2
+              exit "$status"
+            }
           echo "Release and both component versions verified" >> "$GITHUB_STEP_SUMMARY"
       - name: Report failure
         if: failure()

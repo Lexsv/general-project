@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+rm -f .release/verified.json .release/verified.tmp
+mkdir -p .release
 export PATH="/usr/bin:$PATH"
 revision=$(git rev-parse HEAD)
 clean() {
-  [[ $(git rev-parse HEAD) == "$revision" && -z $(git status --porcelain) ]] || {
+  local head changes
+  head=$(git rev-parse HEAD)
+  changes=$(git status --porcelain)
+  [[ $head == "$revision" && -z $changes ]] || {
     echo "Commit the exact source before verification" >&2; exit 1;
   }
 }
 clean
-mkdir -p .release
-rm -f .release/verified.json
 project="gp-check-$$-$RANDOM"
 unset COMPOSE_PROFILES QDRANT_API_KEY OLLAMA_BASE_URL DAY18_INSTRUCTION_DETECTOR_MODEL DAY18_INSTRUCTION_DETECTOR_PROVIDER
 export APP_ENV=STAGE APP_PORT=0 COMPOSE_DISABLE_ENV_FILE=1
@@ -88,8 +91,9 @@ for component in web backend; do
   python3 infrastructure/release.py bind-archive "$component"
   docker run --rm -v general-project-trivy-cache:/root/.cache/trivy \
     -v "$PWD/.release/check.tar:/image.tar:ro" aquasec/trivy:0.77.0 image \
-    --scanners vuln,secret --quiet --format json --input /image.tar >".release/$component.json"
+    --scanners vuln,secret --pkg-types os,library --list-all-pkgs --quiet --format json --input /image.tar >".release/$component.json"
 done
+trap - EXIT
+cleanup
 clean
 python3 infrastructure/scan.py "$revision" "$web" "$backend"
-echo "Verified $revision"

@@ -74,7 +74,10 @@ def inspect_image(ref, revision, name, number):
     for field, expected in (("revision", revision), ("version", number), ("title", name)):
         require(labels.get("org.opencontainers.image." + field) == expected, "Incorrect image " + field)
     require(info["Config"]["User"] == "node", "Expected non-root image")
-    return info["Id"]
+    layers = info["RootFS"]["Layers"]
+    require(isinstance(layers, list) and layers and all(re.fullmatch(SHA, d) for d in layers),
+            "Missing or invalid filesystem layers")
+    return info["Id"], layers
 
 
 def bind_archive(component):
@@ -116,6 +119,47 @@ def existing_image(tag, image):
     return True
 
 
+def check_manifest(raw, config, count):
+    manifest = json.loads(raw)
+    require(isinstance(manifest, dict) and manifest.get("schemaVersion") == 2, "Expected image manifest")
+    oci = "application/vnd.oci.image."
+    docker = "application/vnd.docker."
+    types = {
+        oci + "manifest.v1+json": (oci + "config.v1+json",
+                                  {oci + "layer.v1.tar" + suffix for suffix in ("", "+gzip", "+zstd")}),
+        docker + "distribution.manifest.v2+json": (docker + "container.image.v1+json",
+                                                  {docker + "image.rootfs.diff.tar.gzip"}),
+    }
+    require(manifest.get("mediaType") in types, "Unsupported image manifest")
+    config_type, layer_types = types[manifest["mediaType"]]
+    layers = manifest.get("layers")
+    require(isinstance(layers, list) and len(layers) == count and count > 0, "Unexpected layer count")
+    for descriptor in [manifest.get("config"), *layers]:
+        require(isinstance(descriptor, dict) and type(descriptor.get("size")) is int
+                and descriptor["size"] > 0 and isinstance(descriptor.get("digest"), str)
+                and re.fullmatch(SHA, descriptor["digest"]) and "urls" not in descriptor,
+                "Invalid image descriptor")
+    require(manifest["config"].get("mediaType") == config_type
+            and manifest["config"]["digest"] == config, "Incorrect registry configuration")
+    require(all(layer.get("mediaType") in layer_types for layer in layers), "Unsupported layer type")
+    return "sha256:" + hashlib.sha256(raw).hexdigest()
+
+
+def verify_registry(tag, name, number, receipt):
+    config = receipt["configs"][name]
+    layers = receipt["layers"][name]
+    inspect = ["docker", "buildx", "imagetools", "inspect", "--raw"]
+    raw = subprocess.check_output([*inspect, tag])
+    digest = check_manifest(raw, config, len(layers))
+    pinned = repo(name) + "@" + digest
+    require(subprocess.check_output([*inspect, pinned]) == raw, "Immutable manifest digest mismatch")
+    run("docker", "pull", "--platform", PLATFORM, pinned)
+    local, pulled = inspect_image(pinned, receipt["source"], name, number)
+    # Classic Docker identifies the config. Containerd uses the manifest bound to it above.
+    require(local in (config, digest) and pulled == layers, "Pulled artifact differs from tested image")
+    return digest
+
+
 def publish(release):
     path = Path("releases") / version(release) / "manifest.yml"
     require(not path.exists() or json.loads(path.read_text())["status"] == "draft", "Release already exists")
@@ -127,7 +171,8 @@ def publish(release):
     for name in COMPONENTS:
         number = version(Path(name, "VERSION").read_text().strip())
         image = receipt[name]
-        require(re.fullmatch(SHA, image) and inspect_image(image, revision, name, number) == image,
+        require(re.fullmatch(SHA, image) and re.fullmatch(SHA, receipt["configs"][name])
+                and inspect_image(image, revision, name, number) == (image, receipt["layers"][name]),
                 "Missing verified local image")
         manifest[name] = dict(image=repo(name), version=number)
     # Keep independent versions usable even when a sibling-only change updates both revision labels.
@@ -138,11 +183,7 @@ def publish(release):
         if not existing[name]:
             run("docker", "tag", receipt[name], tag)
             run("docker", "push", "--platform", PLATFORM, tag)
-        raw = subprocess.check_output(["docker", "buildx", "imagetools", "inspect", "--raw", tag])
-        digest = "sha256:" + hashlib.sha256(raw).hexdigest()
-        remote = json.loads(output("docker", "buildx", "imagetools", "inspect", "--raw", repo(name) + "@" + digest))
-        require(remote["config"]["digest"] == receipt["configs"][name], "Registry artifact differs from tested image")
-        manifest[name]["digest"] = digest
+        manifest[name]["digest"] = verify_registry(tag, name, manifest[name]["version"], receipt)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(validate(manifest), indent=2) + "\n")
     print("Review", path, "before separately updating releases/current.yml")

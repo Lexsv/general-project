@@ -1,4 +1,4 @@
-"""Fail closed on missing OS inventory, secret matches or critical vulnerabilities."""
+"""Require scanner coverage independently of the number of vulnerability findings."""
 from collections import Counter
 import json
 from pathlib import Path
@@ -6,22 +6,61 @@ import sys
 
 from release import COMPONENTS, RECEIPT, inspect_image, require, version, verified_config
 
-revision, web, backend = sys.argv[1:]
-receipt = dict(source=revision, checks="passed", configs={})
-blocked = False
-for component, image in zip(COMPONENTS, (web, backend)):
-    number = version(Path(component, "VERSION").read_text().strip())
-    receipt[component] = inspect_image(image, revision, component, number)
-    report = json.loads(Path(".release", component + ".json").read_text())
-    build = json.loads(Path(".release", component + "-build.json").read_text())
-    receipt["configs"][component] = verified_config(image, build, report["Metadata"]["ImageID"])
-    require(report["Metadata"]["OS"]["Family"] == "alpine", "Missing OS scan")
+
+def check_report(component, report, config, layers):
+    require(report.get("SchemaVersion") == 2 and report.get("ArtifactType") == "container_image",
+            "Unexpected scanner report")
+    metadata = report["Metadata"]
+    require(metadata["ImageID"] == config and metadata["DiffIDs"] == layers, "Incorrect scan identity")
+    require(metadata["OS"]["Family"] == "alpine", "Missing OS metadata")
+    results = report.get("Results")
+    require(isinstance(results, list) and results, "Missing scan results")
+    required = {("os-pkgs", "alpine")}
+    if component == "backend":
+        required.add(("lang-pkgs", "node-pkg"))
     counts = Counter()
     secrets = 0
-    for result in report["Results"]:
-        counts.update(v["Severity"] for v in result.get("Vulnerabilities", []))
-        secrets += len(result.get("Secrets", []))
+    for item in [report, *results]:
+        require(isinstance(item, dict) and not (item.get("Error") or item.get("Errors")), "Incomplete scan")
+    for result in results:
+        kind = (result.get("Class"), result.get("Type"))
+        if kind in (("os-pkgs", "alpine"), ("lang-pkgs", "node-pkg")):
+            packages = result.get("Packages")
+            require(isinstance(packages, list) and packages and all(
+                isinstance(pkg, dict) and all(isinstance(pkg.get(k), str) and pkg[k].strip()
+                                              for k in ("Name", "Version")) for pkg in packages),
+                "Missing or malformed package inventory")
+            required.discard(kind)
+        findings = result.get("Vulnerabilities", [])
+        matches = result.get("Secrets", [])
+        require(isinstance(findings, list) and isinstance(matches, list), "Malformed scan findings")
+        for finding in findings:
+            severity = finding["Severity"]
+            require(severity in ("UNKNOWN", "LOW", "MEDIUM", "HIGH", "CRITICAL"), "Malformed severity")
+            counts[severity] += 1
+        secrets += len(matches)
+    require(not required, "Required package inventory missing")
     print(component, dict(counts), "secret matches:", secrets)
-    blocked |= bool(secrets or counts["CRITICAL"])
-require(not blocked, "Security gate failed. Inspect private local reports.")
-RECEIPT.write_text(json.dumps(receipt, indent=2))
+    require(not (secrets or counts["CRITICAL"]), "Security gate failed. Inspect private local reports.")
+
+
+def main(revision, web, backend):
+    receipt = dict(source=revision, checks="passed", configs={}, layers={})
+    for name, image in zip(COMPONENTS, (web, backend)):
+        number = version(Path(name, "VERSION").read_text().strip())
+        local, layers = inspect_image(image, revision, name, number)
+        require(local == image, "Wrong local image")
+        report = json.loads(Path(".release", name + ".json").read_text())
+        build = json.loads(Path(".release", name + "-build.json").read_text())
+        config = verified_config(local, build, report["Metadata"]["ImageID"])
+        check_report(name, report, config, layers)
+        receipt[name] = local
+        receipt["configs"][name] = config
+        receipt["layers"][name] = layers
+    pending = RECEIPT.with_suffix(".tmp")
+    pending.write_text(json.dumps(receipt, indent=2))
+    pending.replace(RECEIPT)
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])
