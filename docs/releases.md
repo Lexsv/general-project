@@ -60,3 +60,29 @@ Start again or recreate after configuration changes with `python3 -I release.py 
 - Review the development provider proxy header allowlist separately. Cookie stripping alone does not classify arbitrary client headers.
 - Exercise pairing and legacy conversation access on a representative upgrade fixture before rollout. Keep physical-device and private-network acceptance separate.
 - MOB-08 (v0.0.2) — Evaluate advanced landscape and very-short-height layouts with magnification. Confirm picker height, focus and navigation on real devices.
+
+## Private pilot vector storage
+
+The pilot runs the reviewed production Compose definition with a distinct project name and digest pins. Keep the official release pointer unchanged. Use the same project name and both external environment files on every update. The second file is root-only and contains COMPOSE_PROFILES=vectors and a server-generated QDRANT_API_KEY. Never print the rendered configuration. Qdrant v1.20.2 uses the project network and named vectors volume with no published ports.
+
+Before enabling vectors, stop the pilot during a maintenance window and verify an offline backup of its application volume and configuration. Before later updates also back up the vector volume while stopped. Retain a matching pair of snapshots. Restart the previous containers if the backup fails.
+
+After selecting the OpenAI embedding assignment, initialize missing collections from inside the backend container using the existing adapter. Set MODEL to the assigned embedding model name in the invoking shell. Do not change the dimensions of an existing collection.
+
+```sh
+docker exec -i general-project-pilot-backend-1 node --input-type=module - "$MODEL" <<'JS'
+import { QdrantVectorStore } from "./backend/knowledge-vector-store.mjs";
+import { selectModel, collectionForEmbedding } from "./backend/knowledge-embeddings.mjs";
+const profile = selectModel(process.argv[2]);
+if (profile.provider !== "openai") throw Error("Expected an OpenAI embedding profile");
+const store = QdrantVectorStore.configured();
+for (const strategy of ["Fixed Size", "Structure-based"]) {
+  const info = await store.collection(collectionForEmbedding(strategy, profile), profile, true);
+  console.log(strategy, info.status, profile.dimensions);
+}
+JS
+```
+
+Check that anonymous collection requests are denied. Verify the embedding provider through Knowledge Base before confirming a scoped index estimate. Test vector, hybrid and lexical questions with explicit document selection. Require a cited answer for supported facts and insufficient evidence for unsupported ones. Verify point counts after recreating only Qdrant and keep the synthetic documents available for acceptance.
+
+For a compatible image rollback, restore only the previous digest pins and recreate the two application containers with the same project, both environment files and existing volumes. Never remove volumes. If schema compatibility is uncertain, stop and plan a separate restore into fresh volumes before replacing any data.
