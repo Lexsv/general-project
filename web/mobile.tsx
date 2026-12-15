@@ -55,6 +55,12 @@ export default function Mobile(props: {
   const w = useMobileWorkspace(props.end, props.refresh);
   const { isChat, chat, agent, catalog, history: phase, running, trial } = w;
   const [sheet, setSheet] = useState(false);
+  useEffect(() => {
+    if (!sheet || !isChat) return;
+    const controller = new AbortController();
+    void w.refreshChats(controller.signal);
+    return () => controller.abort();
+  }, [sheet, isChat]);
   const picker = useRef<HTMLButtonElement>(null);
   const lane = useRef<HTMLDivElement>(null);
   const follow = useRef(true);

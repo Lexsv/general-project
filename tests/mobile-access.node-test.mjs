@@ -138,11 +138,14 @@ test("Desktop explicit reveal and ordinary status, deny all privileged requests 
     }
   assert.equal(calls.length, 0);
 });
-test("Mobile chat uses stored credentials, streams sanitized text and restores only mobile history", async (t) => {
+test("Mobile chat uses stored credentials, streams sanitized text and restores shared history", async (t) => {
   const { admin, mobile, send, synthetic, config, run, calls, db } =
     await setup(t);
   const desktop = await (await send("week3/sessions", admin, {})).json();
-  assert.equal((await send("mobile/chats/" + desktop.id, mobile)).status, 403);
+  assert.deepEqual(
+    await (await send("mobile/chats/" + desktop.id, mobile)).json(),
+    { messages: [] },
+  );
   const { id } = await (
     await send("mobile/chats", mobile, { title: "Walk" })
   ).json();
@@ -168,11 +171,11 @@ test("Mobile chat uses stored credentials, streams sanitized text and restores o
     JSON.stringify({ role: "assistant", text: "Private desktop answer" }),
     id,
   );
-  assert.equal((await send(path, mobile)).status, 403);
   assert.equal(
-    (await send(path, mobile, { question: "Continue" })).status,
-    403,
+    (await (await send(path, mobile)).json()).messages.at(-1).text,
+    "Private desktop answer",
   );
+  assert.equal((await run(path, { question: "Continue" })).result.status, 200);
 });
 test("Only approved Playground agents execute. Raw config, provider errors and tool calls stay private", async (t) => {
   const { db, mobile, send, synthetic, config, run, calls } = await setup(t);
@@ -253,7 +256,9 @@ async function conversation(t) {
 
 for (const turns of [0, 2])
   test(
-    "Blocked desktop message closes mobile history after " + turns + " turns",
+    "Blocked desktop message stays outside shared history after " +
+      turns +
+      " turns",
     async (t) => {
       const { send, run, calls, id, path, rule, admin, mobile, db } =
         await conversation(t);
@@ -288,11 +293,13 @@ for (const turns of [0, 2])
       );
       const history = await send(path, mobile);
       assert.ok(!(await history.text()).includes("Private desktop marker"));
-      assert.equal(history.status, 403);
-      assert.deepEqual((await (await send("mobile", mobile)).json()).chats, []);
+      assert.equal(history.status, 200);
+      assert.deepEqual((await (await send("mobile", mobile)).json()).chats, [
+        { id, title: "Shared" },
+      ]);
       assert.equal(
-        (await send(path, mobile, { question: "Next" })).status,
-        403,
+        (await (await send(path, mobile)).json()).messages.length,
+        turns * 2,
       );
     },
   );
@@ -317,7 +324,9 @@ test("Mobile blocks persist for paired devices across restart without opening de
   db.prepare(
     "INSERT INTO week3_history_events VALUES(?,?,2,'tool-call','{}')",
   ).run("desktop-tool", id);
-  assert.equal((await send(path, second)).status, 403);
+  assert.deepEqual(await (await send(path, second)).json(), {
+    messages: [{ role: "user", text: question }],
+  });
 });
 
 test("Legacy blocked messages already behind an advanced cursor have no proven mobile origin", async (t) => {
@@ -329,7 +338,65 @@ test("Legacy blocked messages already behind an advanced cursor have no proven m
   );
   db.prepare("UPDATE mobile_chats SET through_sequence=1 WHERE id=?").run(id);
   await restart();
-  assert.equal((await send(path, mobile)).status, 403);
+  assert.deepEqual(await (await send(path, mobile)).json(), { messages: [] });
+});
+
+test("Paired clients share desktop turns without granting tools or exposing tool payloads", async (t) => {
+  const { admin, mobile, send, issue, pair, calls, run, db, restart } =
+    await setup(t);
+  const second = await pair("mobile", issue("MOBILE"));
+  const { id } = await (await send("week3/sessions", admin, {})).json();
+  const path = "mobile/chats/" + id;
+  assert.equal((await send(path)).status, 401);
+  const desktop = await send(
+    "week4/sessions/" + id + "/invariant-turn",
+    admin,
+    {
+      question: "Desktop walk",
+      provider: "openai",
+      model: "gpt-5.6-terra",
+      turnId: crypto.randomUUID(),
+      execute: true,
+    },
+  );
+  assert.equal(desktop.status, 200);
+  db.prepare(
+    "INSERT INTO week3_history_events SELECT ?,?,max(sequence)+1,'tool-result',? FROM week3_history_events WHERE sessionId=?",
+  ).run(
+    "private-tool",
+    id,
+    JSON.stringify({ arguments: "hidden-tool-marker" }),
+    id,
+  );
+  await restart();
+  for (const cookie of [mobile, second]) {
+    assert.deepEqual((await (await send("mobile", cookie)).json()).chats, [
+      { id, title: "New session" },
+    ]);
+    const data = await (await send(path, cookie)).json();
+    assert.equal(data.messages[0].text, "Desktop walk");
+    assert.ok(
+      data.messages.every((m) => Object.keys(m).join() === "role,text"),
+    );
+    assert.doesNotMatch(JSON.stringify(data), /hidden-tool-marker/);
+  }
+  const start = calls.length;
+  assert.equal(
+    (await run(path, { question: "Continue on mobile" })).result.status,
+    200,
+  );
+  assert.ok(calls.slice(start).every((r) => !r.tools?.length));
+  assert.doesNotMatch(JSON.stringify(calls.slice(start)), /hidden-tool-marker/);
+  assert.match(
+    await (await send("week3/sessions/" + id + "/events", admin)).text(),
+    /Continue on mobile/,
+  );
+  const created = await (
+    await send("mobile/chats", second, { title: "From phone" })
+  ).json();
+  assert.ok(
+    (await (await send("week3/sessions", admin)).text()).includes(created.id),
+  );
 });
 
 for (const kind of ["chat", "playground"]) {

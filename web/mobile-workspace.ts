@@ -67,6 +67,15 @@ export function useMobileWorkspace(end: () => void, refresh: () => void) {
     if (!r.ok) throw Error();
     return r;
   }
+  // Refresh the shared list when the picker opens without resetting an unsent draft.
+  async function refreshChats(signal: AbortSignal) {
+    try {
+      const data: Catalog = await (await request("", signal)).json();
+      if (!signal.aborted) setCatalog((c) => c && { ...c, chats: data.chats });
+    } catch {
+      // Keep the last permitted list offline. request handles authorization loss.
+    }
+  }
   // A selection owns its read and its draft. No previous transcript survives a switch.
   async function open(id?: string) {
     if (active.current) return;
@@ -224,6 +233,7 @@ export function useMobileWorkspace(end: () => void, refresh: () => void) {
     }
   }
   return {
+    refreshChats,
     tab,
     isChat,
     catalog,

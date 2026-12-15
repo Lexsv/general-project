@@ -215,7 +215,7 @@ export async function executeChatTurn(
     metadata.requestTokenLimit,
     conversationalRag?.diagnostics,
     input.parameters,
-    stream ? {text: !rules.length && !input.rag?.enabled && profile.data.profileId === "general"} : undefined,
+    stream ? {text: !rules.length && !input.rag?.enabled && (!!restricted || profile.data.profileId === "general")} : undefined,
   );
   const instrument = durable && (week3Options.instrumentAdapter || (!rules.length && week3Options.mockAdapter));
   const instrumented = instrument ? {...baseAdapter,
@@ -304,7 +304,11 @@ export async function executeChatTurn(
     startedAt: metadata.createdAt,
     requestTokenLimit: metadata.requestTokenLimit,
   });
-  const state = restoreHistory(base, history);
+  // Only conversational text and run grouping belong in restricted context.
+  // Never replay desktop tool arguments, results, traces or context summaries.
+  const state = restoreHistory(base, restricted ? history.filter(e =>
+    e.type === "run" || (e.type === "message" && ["user", "assistant"].includes(e.payload.role))
+  ) : history);
   const evicted = new Set();
   const memory = turnMemory(db, s, instructed(derivedRules), input.model,
     week3Options.processSegments && !rules.length ? async groups => { for (const group of groups) evicted.add(group.id); } : undefined, entry => {
@@ -330,8 +334,8 @@ export async function executeChatTurn(
     ...memory.options,
     ...(conversationalRag && {answerRequest:(request,invoke)=>conversationalRag.complete(request,invoke,adapter)}),
     onRoute: route => { if (durable?.ctx.turnDiagnostics) durable.ctx.turnDiagnostics.route = route; },
-    ...(durable && {journalSummary:durable.journalSummary,sessionTools:restricted ? ()=>({tools:[],plan:denyTool}) : ()=>durable.managerTools(),executeDurably: restricted ? denyTool : operation=>durable.tool(operation,ensureCurrent)}),
-    personalizationSnapshot: profile?.data,
+    ...(durable && {journalSummary:restricted ? undefined : durable.journalSummary,sessionTools:restricted ? ()=>({tools:[],plan:denyTool}) : ()=>durable.managerTools(),executeDurably: restricted ? denyTool : operation=>durable.tool(operation,ensureCurrent)}),
+    personalizationSnapshot: restricted ? undefined : profile?.data,
     receiptRequiredLiterals: rules.map(r => classifyRule(r.text)).filter(r => r.type === "required_literal").map(r => r.term),
     onEvent: async (event) => {
       if (event.type === "metering") captureMeter(event.payload);
@@ -499,7 +503,7 @@ export async function executeChatTurn(
       store.record(s, input, enforced, suppressed ? "withheld" : "redacted");
     }
     if (restricted) {
-      // Advance the mobile disclosure boundary atomically with its validated turn.
+      // Retain the original mobile cursor for existing provenance records.
       db.prepare("UPDATE mobile_chats SET through_sequence=? WHERE id=?").run(seq, s.id);
     }
     durable?.committed(result.usedJournalFallback);

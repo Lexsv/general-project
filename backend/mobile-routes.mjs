@@ -13,7 +13,7 @@ import {
   parseOpenAIChatCompletions,
 } from "../shared/manager-llm-adapter.ts";
 
-// A single owner shares mobile-created General conversations across paired devices.
+// The paired owner shares the desktop workspace across devices.
 // No desktop session, journal, permission, diagnostic or workspace DTO crosses this boundary.
 export function mobileRoutes(
   db,
@@ -27,24 +27,24 @@ export function mobileRoutes(
   db.exec(`CREATE TABLE IF NOT EXISTS mobile_chats (
     id TEXT PRIMARY KEY REFERENCES week3_sessions(id) ON DELETE CASCADE, through_sequence INTEGER NOT NULL DEFAULT 0
   )`);
-  // Old cursors could advance over blocked desktop questions. An unmarked
-  // block has ambiguous origin even below the cursor. Leave its audit row intact.
-  const visible = `SELECT s.id,s.title,s.createdAt,m.through_sequence
-    FROM mobile_chats m JOIN week3_sessions s ON s.id=m.id
-    WHERE s.profile_id='general' AND NOT EXISTS (
-      SELECT 1 FROM week3_history_events e WHERE e.sessionId=s.id
-      AND e.type IN ('message','tool-call','tool-result')
-      AND (e.sequence>m.through_sequence OR
-        (json_extract(e.payload,'$.blocked')=1 AND e.id NOT GLOB 'mobile-blocked:*'))
-    )`;
+  // Keep legacy mobile ownership rows for provenance. They no longer control visibility.
   const chats = db.prepare(
-    `SELECT id,title FROM (${visible}) ORDER BY createdAt DESC`,
+    "SELECT id,title FROM week3_sessions ORDER BY createdAt DESC,rowid DESC",
   );
-  const owned = db.prepare(`SELECT 1 FROM (${visible}) WHERE id=?`);
+  const session = db.prepare(
+    "SELECT profile_id FROM week3_sessions WHERE id=?",
+  );
+  const revision = db.prepare(
+    "SELECT coalesce(max(sequence),0) AS n FROM week3_history_events WHERE sessionId=?",
+  );
+  const changed = db.prepare(`SELECT 1 FROM week3_history_events
+    WHERE sessionId=? AND sequence>? AND type IN ('message','tool-call','tool-result')
+    AND (type!='message' OR json_extract(payload,'$.runId') IS NOT ?) LIMIT 1`);
   const history =
-    db.prepare(`SELECT e.type,e.sequence,e.payload FROM week3_history_events e
-    JOIN (${visible}) m ON m.id=e.sessionId
-    WHERE e.sessionId=? AND e.type='message' AND e.sequence<=m.through_sequence ORDER BY e.sequence`);
+    db.prepare(`SELECT id,type,sequence,payload FROM week3_history_events
+    WHERE sessionId=? AND type='message'
+    AND (coalesce(json_extract(payload,'$.blocked'),0)=0 OR id GLOB 'mobile-blocked:*')
+    ORDER BY sequence`);
   function messages(id) {
     const view = store.historyView(store.scope(true, id));
     return history.all(id).flatMap((row) => {
@@ -69,7 +69,7 @@ export function mobileRoutes(
     const allowed = (grant = client) =>
       candidates(db).filter((c) => grant.approvals.includes(c.approval));
     const chat = path.match(/^\/api\/mobile\/chats\/([a-f0-9-]{36})$/)?.[1];
-    const owns = () => chat && !!owned.get(chat);
+    const shared = () => chat && session.get(chat);
     if (req.method === "GET") {
       if (path === "/api/mobile")
         return reply(200, {
@@ -79,7 +79,7 @@ export function mobileRoutes(
             name: agent.name,
           })),
         });
-      if (owns()) return reply(200, { messages: messages(chat) });
+      if (shared()) return reply(200, { messages: messages(chat) });
       return denied();
     }
     const experiment = path === "/api/mobile/playground";
@@ -87,7 +87,7 @@ export function mobileRoutes(
     if (
       req.method !== "POST" ||
       !req.headers.origin ||
-      (!experiment && !create && !owns())
+      (!experiment && !create && !shared())
     )
       return denied();
     let body;
@@ -132,18 +132,22 @@ export function mobileRoutes(
       return denied();
     const choice = experiment && allowed().find((c) => c.agent.id === agentId);
     if (experiment && !choice) return denied();
+    const turnId = randomUUID();
+    const profile = shared()?.profile_id;
+    const start = chat && revision.get(chat).n;
     const approved = () => {
       const grant = current();
       return (
         !!grant &&
         (experiment
           ? allowed(grant).some((c) => c.approval === choice.approval)
-          : owns())
+          : !!profile &&
+            shared()?.profile_id === profile &&
+            !changed.get(chat, start, turnId))
       );
     };
     if (!approved()) return denied();
     const stream = openStream(approved);
-    const turnId = randomUUID();
     try {
       if (!experiment) {
         const {
@@ -160,7 +164,7 @@ export function mobileRoutes(
             mobileAccess: approved,
           },
         );
-        if (!current() || !owns()) throw Error();
+        if (!approved()) throw Error();
         return reply(200, { messages: messages(chat) });
       }
       const { agent } = choice;
