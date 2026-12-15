@@ -6,7 +6,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import test from "node:test";
 import {streamFrames} from "../shared/stream-frames.ts";
-import {createSessionServer} from "./sessions.mjs";
+import {createSessionServer} from "../tests/admin-server.mjs";
 
 const model = "fixture:small";
 const local = "http://127.0.0.1:11434";

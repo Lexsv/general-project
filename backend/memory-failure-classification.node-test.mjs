@@ -5,7 +5,7 @@ import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {once} from 'node:events';
 import {join} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
-import {createSessionServer} from './sessions.mjs';
+import {createSessionServer} from '../tests/admin-server.mjs';
 import {memoryFailureDiagnostic} from '../shared/memory-failure-diagnostic.ts';
 import {discloseDiagnostics} from './invariant-disclosure.mjs';
 const {proposal:captured}=JSON.parse(await readFile(new URL('./fixtures/d26-o01-proposal.json',import.meta.url),'utf8'));

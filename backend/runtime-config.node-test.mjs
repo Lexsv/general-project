@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { request } from 'node:http';
-import { createSessionServer } from './sessions.mjs';
+import { createSessionServer } from '../tests/admin-server.mjs';
 import { defaultDataDirectory, resolveRuntimeConfig, validateRuntimePaths, runtimeDiagnostics, qdrantConnection } from './runtime-config.mjs';
 
 const syntheticKey = 'synthetic-d23-placeholder-not-a-real-key';

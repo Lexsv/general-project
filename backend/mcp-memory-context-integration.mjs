@@ -5,7 +5,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { estimateContextInput } from "../shared/token-meter.ts";
-import { createSessionServer } from "./sessions.mjs";
+import { createSessionServer } from "../tests/admin-server.mjs";
 import { remote, start, stop } from "./test-fixtures/mcp-peer.mjs";
 
 test("connected dialogue survives a large dependent workflow and restoration without duplicating the write", async t => {

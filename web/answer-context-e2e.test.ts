@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
-import { createSessionServer } from '../backend/sessions.mjs';
+import { createSessionServer } from '../tests/admin-server.mjs';
 import { ManagerAgent } from '../shared/manager-agent';
 import { createManagerLlmAdapter, managerContextBudget } from '../shared/manager-llm-adapter';
 import { createBuiltInToolRegistry } from '../shared/tool-runtime';

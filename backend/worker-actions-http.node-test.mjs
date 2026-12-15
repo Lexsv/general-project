@@ -4,7 +4,7 @@ import { mkdtemp,rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { createSessionServer } from './sessions.mjs';
+import { createSessionServer } from '../tests/admin-server.mjs';
 import { createWorkerTransitionRepository } from './worker-transition-repository.mjs';
 import { createWorkerRoutes } from './worker-routes.mjs';
 import { createServer, request as httpRequest } from 'node:http';

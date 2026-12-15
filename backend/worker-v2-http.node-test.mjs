@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {createSessionServer} from './sessions.mjs';
+import {createSessionServer} from '../tests/admin-server.mjs';
 
 const mockEvaluation=async ({state,snapshot})=>{
  const findings=state.results.map((item,i)=>({stepId:item.stepId,

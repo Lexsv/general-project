@@ -2,7 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createSessionServer } from '../backend/sessions.mjs';
+import { createSessionServer } from '../tests/admin-server.mjs';
 import { createFactHistoryTool } from '../shared/fact-history-tool';
 import { ManagerAgent, createManagerConversation, type ManagerLlmAdapter, type ManagerLlmMessage } from '../shared/manager-agent';
 import { ContextBuilder, SessionMemory, type MemoryFact, type MemorySnapshot } from '../shared/session-memory';

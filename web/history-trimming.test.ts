@@ -72,7 +72,7 @@ it('sends a short dialogue in full and blocks required input above the model bud
 
 it('keeps omitted turns readable after SQLite restart and never dispatches a summary',async()=>{
  const {mkdtemp,rm}=await import('node:fs/promises');const {join}=await import('node:path');const {tmpdir}=await import('node:os');
- const {createSessionServer}=await import('../backend/sessions.mjs');const {emptySession}=await import('../shared/week3-session-api');const {restoreHistory}=await import('../shared/conversation-history');const {createProviderRegistry}=await import('../shared/provider-registry');const {createManagerLlmAdapter}=await import('../shared/manager-llm-adapter');
+ const {createSessionServer}=await import('../tests/admin-server.mjs');const {emptySession}=await import('../shared/week3-session-api');const {restoreHistory}=await import('../shared/conversation-history');const {createProviderRegistry}=await import('../shared/provider-registry');const {createManagerLlmAdapter}=await import('../shared/manager-llm-adapter');
  const folder=await mkdtemp(join(tmpdir(),'d8-trim-history-'));let server:ReturnType<typeof createSessionServer>;let base='';
  const start=async()=>{server=createSessionServer(join(folder,'sessions.sqlite'),{credentialStore:{status:async()=>false,read:async()=>{throw Error('Empty fake store')},save:async()=>{},forget:async()=>{}}});await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));const a=server.address();if(!a||typeof a==='string')throw Error('No port');base=`http://127.0.0.1:${a.port}`};
  const stop=()=>new Promise<void>((resolve,reject)=>server.close(e=>e?reject(e):resolve()));

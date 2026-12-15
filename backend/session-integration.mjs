@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { createSessionServer } from './sessions.mjs';
+import { createSessionServer } from '../tests/admin-server.mjs';
 
 test('two sessions and rename survive backend restart and fresh list load', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'd7-sessions-'));

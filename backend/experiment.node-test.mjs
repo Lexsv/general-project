@@ -6,7 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { once } from "node:events";
 import { join } from "node:path";
 import { createExperimentRepository } from "./experiment-repository.mjs";
-import { createSessionServer } from "./sessions.mjs";
+import { createSessionServer } from "../tests/admin-server.mjs";
 import { workspace, run } from "./fixtures/experiment.mjs";
 
 test("additive migration, isolated experiments, idempotent saves and immutable snapshots", () => {

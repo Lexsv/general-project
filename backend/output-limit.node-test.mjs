@@ -4,7 +4,7 @@ import {readFile,mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {once} from 'node:events';
-import {createSessionServer} from './sessions.mjs';
+import {createSessionServer} from '../tests/admin-server.mjs';
 import {workspace,run} from './fixtures/experiment.mjs';
 import {outputLimitDiagnostic,capturedThinking} from '../shared/completion-diagnostic.ts';
 const payload=JSON.parse(await readFile(new URL('../web/fixtures/ollama-output-limit.json',import.meta.url),'utf8'));

@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
-import { createSessionServer } from './sessions.mjs';
+import { createSessionServer } from '../tests/admin-server.mjs';
 import { workspace, run } from './fixtures/experiment.mjs';
 
 for (const status of [200,429]) test(`captures actual native Ollama exchange (${status}) and retains evidence through SQLite restart`, async()=>{

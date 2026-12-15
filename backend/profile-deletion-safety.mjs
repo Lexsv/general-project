@@ -45,6 +45,7 @@ export function validateProfileDeletionSchema(db) {
     ],
     scheduled_occurrences:[signature('scheduled_tasks','cascade','task_id:id')],
   });
+  if(present.has('mobile_chats')) graph.mobile_chats=[signature('week3_sessions','cascade','id:id')];
   if(present.has('week3_proposal_receipts')) graph.week3_proposal_receipts=[signature('week3_sessions','cascade','session_id:id')];
   if(present.has('week4_runs')) Object.assign(graph,{
     week4_runs:[signature('week3_sessions','cascade','session_id:id'),...(present.has('scheduled_tasks')?[signature('scheduled_tasks','cascade','task_id:id')]:[])],

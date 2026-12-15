@@ -1,7 +1,7 @@
 import { localServer } from "../shared/app-config.ts";
 import { expect, it } from 'vitest';
 import { createServer, mergeConfig } from 'vite';
-import { createSessionServer } from '../backend/sessions.mjs';
+import { createSessionServer } from '../tests/admin-server.mjs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

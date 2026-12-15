@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { createSessionServer } from './sessions.mjs';
+import { createSessionServer } from '../tests/admin-server.mjs';
 import { createSavedProviderTransport } from './credentials.mjs';
 import { serverClock, serverTimePath } from '../shared/server-time-context.ts';
 

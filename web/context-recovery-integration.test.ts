@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { createSessionServer } from "../backend/sessions.mjs";
+import { createSessionServer } from "../tests/admin-server.mjs";
 import { ManagerAgent, type ManagerLlmAdapter } from "../shared/manager-agent";
 import {
   estimateManagerRequest,

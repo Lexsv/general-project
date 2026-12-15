@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { createDevManagerMock } from '../shared/dev-manager-mock';
 import type { ManagerLlmAdapter } from '../shared/manager-agent';
 import type { ActiveProviderId } from '../shared/active-providers';
-import { createSessionServer } from '../backend/sessions.mjs';
+import { createSessionServer } from '../tests/admin-server.mjs';
 import { createInstructionDetectorStartup } from '../backend/instruction-detector-startup';
 import { restoreHistory } from '../shared/conversation-history';
 import { aggregateSessionStats } from './session-stats';
