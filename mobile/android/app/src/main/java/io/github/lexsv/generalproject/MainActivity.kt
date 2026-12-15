@@ -16,6 +16,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 class MainActivity : Activity() {
+    companion object {
+        // Isolate this app version from the earlier unrestricted WebView profile.
+        init { WebView.setDataDirectorySuffix("restricted") }
+    }
     private val prefs by lazy { getSharedPreferences("server", MODE_PRIVATE) }
     private lateinit var root: LinearLayout
     private lateinit var progress: ProgressBar
@@ -103,10 +107,12 @@ class MainActivity : Activity() {
         progress.visibility = View.VISIBLE
         val page = WebView(this)
         browser = page
+        CookieManager.getInstance().setAcceptThirdPartyCookies(page, false)
         root.addView(page, LinearLayout.LayoutParams(-1, 0, 1f))
         page.settings.apply {
             javaScriptEnabled = true
-            domStorageEnabled = true
+            domStorageEnabled = false
+            cacheMode = WebSettings.LOAD_NO_CACHE
             allowFileAccess = false
             allowContentAccess = false
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
@@ -114,12 +120,12 @@ class MainActivity : Activity() {
         }
         page.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                if (address.permits(request.url.toString())) return false
+                if (address.allowsResource(request.url.toString(), request.isForMainFrame, BuildConfig.DEBUG)) return false
                 notice(R.string.blocked)
                 return true
             }
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                if (address.permits(request.url.toString())) null else
+                if (address.allowsResource(request.url.toString(), request.isForMainFrame, BuildConfig.DEBUG)) null else
                     WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), null)
 
             override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
@@ -157,7 +163,7 @@ class MainActivity : Activity() {
                     .setType(type).putExtra(Intent.EXTRA_TITLE, URLUtil.guessFileName(url, null, type)), 2)
             }
         }
-        page.loadUrl(address.url)
+        page.loadUrl(address.url + "/mobile")
     }
 
     private fun fail(view: WebView, message: Int) {

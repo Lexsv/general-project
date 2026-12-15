@@ -54,7 +54,7 @@ const frontend = createServer(async (req, res) => {
   }
   if(req.method!=='GET' && req.method!=='HEAD') {res.writeHead(405).end();return;}
   let path;
-  try { path=resolve(root,`.${decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname)}`);
+  try { path=resolve(root,`.${decodeURIComponent(['/', '/mobile'].includes(url.pathname) ? '/index.html' : url.pathname)}`);
   } catch { res.writeHead(400).end(); return; }
   if(path!==root && !path.startsWith(root+sep)) {res.writeHead(403).end();return;}
   try {let data=await readFile(path);

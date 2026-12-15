@@ -25,6 +25,8 @@ pnpm server
 
 In another terminal here run `pnpm dev`. Open http://127.0.0.1:5185/ and check http://127.0.0.1:3021/api/health. The Vite proxy forwards API requests to the loopback backend. Stop each process with Ctrl+C. Use a fresh browser profile if another installation has used the same browser origin.
 
+Pair desktop and mobile clients using the [server-side pairing guide](docs/mobile-access.md). Start with `node backend/access.mjs ADMIN` in a private backend terminal. Android opens the restricted Chat and Playground interface.
+
 SQLite, uploaded originals, backups and logs default to the local ignored `data/` directory. Optional `D21_DATA_DIR` and `D21_DATABASE_PATH` point to an existing absolute directory and file respectively. Existing environment names, model identifiers, browser setting keys and database contracts are retained. Start with fresh data and a separate Keychain namespace. No prior database or cloud key is required to open the app.
 
 Copy `.env.example` to a private `.env` for optional backend settings. Keep provider credentials in **Providers → Settings**. Configure Ollama with `OLLAMA_BASE_URL` and separately installed models. For MCP, register the intended server and permissions in **Plugins → MCP Servers**. OAuth, TLS and policy overrides depend on that server. Scheduled tasks require the backend to remain running.
@@ -35,7 +37,7 @@ For the containerized application, use `docker compose up --build` and open http
 
 ## Component versions and builds
 
-Each component follows Semantic Versioning 2.0.0 (MAJOR.MINOR.PATCH). Change only the affected VERSION file manually. Both components start at 0.0.1. Mobile is unversioned.
+Each component follows Semantic Versioning 2.0.0 (MAJOR.MINOR.PATCH). Change only the affected VERSION file manually. Web, backend and Android start at 0.0.1 with independent VERSION files.
 
 - `pnpm build:web` runs TypeScript checks and builds `dist/web`. Vite injects `web/VERSION` into the bundle. Rebuild or restart Vite after changing it.
 - `pnpm build:backend` packages the native modules and `backend/VERSION` in `dist/api` and verifies module loading. Node reads the version at process startup. Restart the backend after changing it. The Docker runtime copies these modules into its application root. Keep persistent data outside build output.

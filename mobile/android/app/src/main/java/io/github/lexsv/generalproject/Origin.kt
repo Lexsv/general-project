@@ -9,6 +9,19 @@ internal class Origin private constructor(val url: String) {
             canonical(uri) == url
     }.getOrDefault(false)
 
+    fun allowsResource(link: String, mainFrame: Boolean, debug: Boolean): Boolean {
+        if (!permits(link)) return false
+        val path = URI(link).rawPath
+        if (path == "/mobile") return true
+        if (debug && url == "http://127.0.0.1:18585" &&
+            path in listOf("/next", "/sample.txt", "/stream")) return true
+        if (mainFrame) return false
+        return path in listOf("/api/access", "/api/access/mobile", "/api/mobile",
+            "/api/mobile/chats", "/api/mobile/playground") ||
+            Regex("/api/mobile/chats/[a-f0-9-]{36}").matches(path) ||
+            Regex("/assets/[a-zA-Z0-9_-]+\\.(js|css|woff2|svg|png)").matches(path)
+    }
+
     companion object {
         private fun canonical(uri: URI): String {
             val host = requireNotNull(uri.host).lowercase()
