@@ -41,3 +41,13 @@ node --input-type=module -e "import { chromium } from 'playwright'; import { ver
 ```
 
 Set GP_EVIDENCE to a private output directory for synthetic screenshots. Android UI Automator separately exercises the shell against loopback fixtures. Neither test requires production access.
+
+## Mobile recovery and accessibility
+
+Chat creates a conversation on first submission. Tap the conversation title to switch or use the plus button to start a new one. Only the selected conversation's draft and confirmed transcript are shown. Drafts are held in React memory and disappear on reload, process death, changing server or observed loss of authorization. Android Back dismisses the keyboard or the open sheet first.
+
+After Stop or uncertain delivery, use **Check conversation**. The client fetches authorized history without resending. A matching new user message clears the draft. Otherwise review the transcript before choosing to send again. This is reconciliation by message content and history position, not server-side request deduplication. A delayed commit or identical concurrent submission from another paired device can make confirmation ambiguous. Playground keeps a single approved agent's last confirmed result in memory during a failed attempt. Switching agents resets it.
+
+Use **Retry connection** for a temporary outage. Verify a certificate error with the server owner. There is no TLS override. A previously paired workspace that observes a lost session clears its contents and offers a new pairing code entry. A fresh launch without a session shows initial pairing. The Android shell provides only a one-way IME visibility hint for layout. Credentials and drafts never cross that interface.
+
+The browser check above also exercises independent drafts, failed restoration, lost delivery before and after commitment, cancellation, pending pairing, revocation, agent selection, streaming follow, focus return, long titles and wide Markdown at 360, 390 and 430 CSS px with 100% and 200% text. Its simulated failures are distinct from the real mobile HTTP authorization suite. Use a disposable emulator and synthetic data for device acceptance.

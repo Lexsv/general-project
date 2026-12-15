@@ -1,3 +1,4 @@
+import { verifyInteractions } from "./mobile-interactions.mjs";
 import assert from "node:assert/strict";
 import { readFileSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -101,8 +102,10 @@ export async function verifyMobile(chromium) {
     };
     await capture("chat");
     await tabs.last().click();
-    await page.getByLabel("Prompt").fill("How long should my first walk be?");
-    await page.getByRole("button", { name: "Send" }).click();
+    await page
+      .getByLabel("Experiment question")
+      .fill("How long should my first walk be?");
+    await page.getByRole("button", { name: "Run experiment" }).click();
     await page.getByText("15 minutes").waitFor();
     await capture("playground");
     await page.goBack();
@@ -148,6 +151,7 @@ export async function verifyMobile(chromium) {
     console.log(
       "PASS Chat, Playground, reload, reduced viewport, role spoof, desktop Providers",
     );
+    await verifyInteractions(browser, url, page, f);
   } finally {
     await browser.close();
     proxy.closeAllConnections();

@@ -59,3 +59,4 @@ Start again or recreate after configuration changes with `python3 -I release.py 
 - AND-01 — Define explicit backup and device-transfer exclusions for WebView session data. Recheck keyboard insets and navigation when replacing the deprecated Android window API. No backup leak was observed.
 - Review the development provider proxy header allowlist separately. Cookie stripping alone does not classify arbitrary client headers.
 - Exercise pairing and legacy conversation access on a representative upgrade fixture before rollout. Keep physical-device and private-network acceptance separate.
+- MOB-08 (v0.0.2) — Evaluate advanced landscape and very-short-height layouts with magnification. Confirm picker height, focus and navigation on real devices.
