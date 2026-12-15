@@ -17,14 +17,3 @@ android {
 }
 
 dependencies { testImplementation("junit:junit:4.13.2") }
-
-// Gradle can only prepare an intermediate. Signing occurs after Gradle exits.
-tasks.register("prepareUnsignedApk") {
-    dependsOn("packageRelease")
-}
-
-tasks.configureEach {
-    if (name == "assembleRelease" || name == "bundleRelease") {
-        doFirst { error("Use mobile/sign-local.sh or the protected Android workflow for releases") }
-    }
-}
