@@ -123,6 +123,7 @@ export async function executeChatTurn(
 ) {
   const table = "week3_history_events";
   const sessions = "week3_sessions";
+  const restricted = week3Options.mobileAccess;
   function block(rule) {
     const createdAt = Date.now();
     const message = {
@@ -132,10 +133,16 @@ export async function executeChatTurn(
     // Persist the display-only question and the retry receipt together.
     db.exec("BEGIN IMMEDIATE");
     try {
+      if (restricted && (!restricted() || durable?.ctx.controller.signal.aborted))
+        throw new InvariantError(403, "Session expired.");
       store.record(s, input, rule, "blocked");
       db.prepare(`INSERT INTO ${table}(id,sessionId,sequence,type,payload)
         SELECT ?, ?, COALESCE(MAX(sequence),0)+1, 'message', ? FROM ${table} WHERE sessionId=?`)
-        .run(`blocked:${s.id}:${input.turnId}`, s.id, JSON.stringify(message), s.id);
+        .run(`${restricted ? "mobile-blocked" : "blocked"}:${s.id}:${input.turnId}`, s.id, JSON.stringify(message), s.id);
+      // Only a server-authorized mobile block can move the disclosure cursor.
+      if (restricted) db.prepare(`UPDATE mobile_chats SET through_sequence=(
+        SELECT MAX(sequence) FROM week3_history_events WHERE sessionId=?
+      ) WHERE id=?`).run(s.id,s.id);
       db.prepare(`UPDATE ${sessions} SET updatedAt=? WHERE id=?`).run(createdAt, s.id);
       db.exec("COMMIT");
     } catch (error) {
@@ -164,7 +171,6 @@ export async function executeChatTurn(
   const readMemoryRevision = () => db.prepare("SELECT revision FROM week3_session_memory WHERE sessionId=?").get(s.id)?.revision ?? 0;
   const initialMemoryRevision = readMemoryRevision();
   const initialRules = ruleRevision();
-  const restricted = week3Options.mobileAccess;
   const denyTool = () => { throw new InvariantError(403,"Mobile tool access denied."); };
   const ensureCurrent = () => {
     if (restricted && !restricted()) throw new InvariantError(403,"Session expired.");

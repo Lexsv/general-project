@@ -27,16 +27,24 @@ export function mobileRoutes(
   db.exec(`CREATE TABLE IF NOT EXISTS mobile_chats (
     id TEXT PRIMARY KEY REFERENCES week3_sessions(id) ON DELETE CASCADE, through_sequence INTEGER NOT NULL DEFAULT 0
   )`);
-  // A desktop continuation may use privileged tools. Never replay it on mobile.
-  const chats =
-    db.prepare(`SELECT s.id,s.title FROM mobile_chats m JOIN week3_sessions s ON s.id=m.id
+  // Old cursors could advance over blocked desktop questions. An unmarked
+  // block has ambiguous origin even below the cursor. Leave its audit row intact.
+  const visible = `SELECT s.id,s.title,s.createdAt,m.through_sequence
+    FROM mobile_chats m JOIN week3_sessions s ON s.id=m.id
     WHERE s.profile_id='general' AND NOT EXISTS (
-      SELECT 1 FROM week3_history_events e WHERE e.sessionId=s.id AND e.sequence>m.through_sequence
-      AND e.type IN ('message','tool-call','tool-result') AND json_extract(e.payload,'$.blocked') IS NOT 1
-    ) ORDER BY s.createdAt DESC`);
+      SELECT 1 FROM week3_history_events e WHERE e.sessionId=s.id
+      AND e.type IN ('message','tool-call','tool-result')
+      AND (e.sequence>m.through_sequence OR
+        (json_extract(e.payload,'$.blocked')=1 AND e.id NOT GLOB 'mobile-blocked:*'))
+    )`;
+  const chats = db.prepare(
+    `SELECT id,title FROM (${visible}) ORDER BY createdAt DESC`,
+  );
+  const owned = db.prepare(`SELECT 1 FROM (${visible}) WHERE id=?`);
   const history =
-    db.prepare(`SELECT type,sequence,payload FROM week3_history_events
-    WHERE sessionId=? AND type='message' ORDER BY sequence`);
+    db.prepare(`SELECT e.type,e.sequence,e.payload FROM week3_history_events e
+    JOIN (${visible}) m ON m.id=e.sessionId
+    WHERE e.sessionId=? AND e.type='message' AND e.sequence<=m.through_sequence ORDER BY e.sequence`);
   function messages(id) {
     const view = store.historyView(store.scope(true, id));
     return history.all(id).flatMap((row) => {
@@ -52,11 +60,16 @@ export function mobileRoutes(
   }
   return async (client, req, path, reply, openStream) => {
     const denied = () => reply(403, { error: "Access denied." });
-    const current = () => access.current(req)?.digest === client.digest;
-    const allowed = () =>
-      candidates(db).filter((c) => client.approvals.includes(c.approval));
+    const current = () => {
+      const grant = access.current(req);
+      return grant?.role === "MOBILE" && grant.digest === client.digest
+        ? grant
+        : undefined;
+    };
+    const allowed = (grant = client) =>
+      candidates(db).filter((c) => grant.approvals.includes(c.approval));
     const chat = path.match(/^\/api\/mobile\/chats\/([a-f0-9-]{36})$/)?.[1];
-    const owns = () => chat && chats.all().some((row) => row.id === chat);
+    const owns = () => chat && !!owned.get(chat);
     if (req.method === "GET") {
       if (path === "/api/mobile")
         return reply(200, {
