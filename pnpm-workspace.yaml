@@ -1,2 +1,5 @@
 allowBuilds:
   esbuild: false
+
+overrides:
+  cross-spawn: 7.1.0

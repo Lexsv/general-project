@@ -14,7 +14,7 @@ x-health: &health
 services:
   backend:
     <<: *runtime
-    image: ${BACKEND_IMAGE:?Use the release controller}
+    image: ${BACKEND_REPOSITORY:-ghcr.io/lexsv/general-project-backend}@sha256:${BACKEND_SHA256:?Use the release controller}
     environment:
       APP_ENV: PROD
       TZ: ${TZ:-UTC}
@@ -32,7 +32,9 @@ services:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3018/api/health').then(r=>process.exit(r.ok?0:1))"]
   frontend:
     <<: *runtime
-    image: ${WEB_IMAGE:?Use the release controller}
+    image: ${WEB_REPOSITORY:-ghcr.io/lexsv/general-project-web}@sha256:${WEB_SHA256:?Use the release controller}
+    environment:
+      APP_ENV: PROD
     network_mode: service:backend
     read_only: true
     healthcheck:

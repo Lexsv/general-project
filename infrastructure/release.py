@@ -76,6 +76,17 @@ def inspect_image(ref, revision, name, number):
     return info["Id"]
 
 
+def existing_image(tag, image):
+    result = subprocess.run(["docker", "buildx", "imagetools", "inspect", "--raw", tag],
+                            capture_output=True, text=True)
+    if result.returncode:
+        require("not found" in result.stderr.lower() or "manifest unknown" in result.stderr.lower(),
+                "Cannot verify registry tag availability")
+        return False
+    require(json.loads(result.stdout)["config"]["digest"] == image, "Version tag already used for different content")
+    return True
+
+
 def publish(release):
     path = Path("releases") / version(release) / "manifest.yml"
     require(not path.exists() or json.loads(path.read_text())["status"] == "draft", "Release already exists")
@@ -90,10 +101,13 @@ def publish(release):
         require(re.fullmatch(SHA, image) and inspect_image(image, revision, name, number) == image,
                 "Missing verified local image")
         manifest[name] = dict(image=repo(name), version=number)
+    tags = {n: repo(n) + ":" + manifest[n]["version"] for n in COMPONENTS}
+    existing = {n: existing_image(tags[n], receipt[n]) for n in COMPONENTS}
     for name in COMPONENTS:
-        tag = repo(name) + ":" + manifest[name]["version"]
-        run("docker", "tag", receipt[name], tag)
-        run("docker", "push", "--platform", PLATFORM, tag)
+        tag = tags[name]
+        if not existing[name]:
+            run("docker", "tag", receipt[name], tag)
+            run("docker", "push", "--platform", PLATFORM, tag)
         raw = subprocess.check_output(["docker", "buildx", "imagetools", "inspect", "--raw", tag])
         digest = "sha256:" + hashlib.sha256(raw).hexdigest()
         remote = json.loads(output("docker", "buildx", "imagetools", "inspect", "--raw", repo(name) + "@" + digest))
@@ -127,7 +141,8 @@ def deploy(m):
         ref = repo(name) + "@" + c["digest"]
         run("docker", "pull", "--platform", PLATFORM, ref)
         inspect_image(ref, m["source"], name, c["version"])
-        os.environ[name.upper() + "_IMAGE"] = ref
+        os.environ[name.upper() + "_REPOSITORY"] = repo(name)
+        os.environ[name.upper() + "_SHA256"] = c["digest"].split(":")[1]
     compose = ["docker", "compose", "--env-file", "runtime.env", "-p", "general-project-prod",
                "-f", "compose.prod.yml"]
     run(*compose, "config", "-q")

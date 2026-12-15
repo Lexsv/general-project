@@ -12,10 +12,13 @@ clean
 mkdir -p .release
 rm -f .release/verified.json
 project="gp-check-$$-$RANDOM"
+unset COMPOSE_PROFILES QDRANT_API_KEY OLLAMA_BASE_URL DAY18_INSTRUCTION_DETECTOR_MODEL DAY18_INSTRUCTION_DETECTOR_PROVIDER
 export APP_ENV=STAGE APP_PORT=0 COMPOSE_DISABLE_ENV_FILE=1
 export WEB_IMAGE="gp-web:$revision" BACKEND_IMAGE="gp-backend:$revision"
 compose=(docker compose --env-file /dev/null -p "$project" -f infrastructure/compose.prod.yml)
 cleanup() {
+  if [[ -n ${stage_web:-} ]]; then docker stop "$stage_web" >/dev/null; fi
+  if [[ -n ${stage_api:-} ]]; then docker stop "$stage_api" >/dev/null; fi
   if [[ ${started:-} == yes ]]; then "${compose[@]}" down -v; fi
   if [[ -n ${qdrant:-} ]]; then docker stop "$qdrant" >/dev/null; fi
   rm -f .release/check.tar
@@ -27,13 +30,12 @@ pnpm test --maxWorkers=2
 qdrant=$(docker run --rm -d -p 127.0.0.1::6333 --tmpfs /qdrant/storage \
   -e QDRANT__TELEMETRY_DISABLED=true qdrant/qdrant:v1.20.2)
 export QDRANT_SYNC_TEST_URL="http://$(docker port "$qdrant" 6333/tcp)"
-curl -fsS --retry 15 --retry-connrefused "$QDRANT_SYNC_TEST_URL/healthz"
+curl -fsS --retry 20 --retry-delay 1 --retry-all-errors --max-time 3 "$QDRANT_SYNC_TEST_URL/healthz"
 pnpm test:server
 python3 tests/release_test.py
 docker run --rm -i rhysd/actionlint:1.7.12 - < .github/workflows/deploy.yml
 docker compose --env-file /dev/null -f docker-compose.yml config -q
 QDRANT_API_KEY=synthetic-config docker compose --env-file /dev/null -f docker-compose.yml -f infrastructure/qdrant.yml config -q
-"${compose[@]}" config -q
 gitleaks git . --redact --ignore-gitleaks-allow --no-banner
 clean
 for component in web backend; do
@@ -48,6 +50,20 @@ for component in web backend; do
 done
 web=$(docker image inspect --format '{{.Id}}' "$WEB_IMAGE")
 backend=$(docker image inspect --format '{{.Id}}' "$BACKEND_IMAGE")
+# Run the exact same image IDs first with STAGE settings and a disposable volume.
+stage_api=$(docker run --rm -d --platform linux/amd64 -p 127.0.0.1::8080 -e APP_ENV=STAGE "$backend")
+stage_web=$(docker run --rm -d --platform linux/amd64 --network "container:$stage_api" -e APP_ENV=STAGE "$web")
+url=$(docker port "$stage_api" 8080/tcp)
+curl -fsS --retry 60 --retry-delay 1 --retry-all-errors --max-time 3 "http://$url/api/health" >/dev/null
+python3 infrastructure/release.py health "${url##*:}" STAGE
+docker stop "$stage_web" "$stage_api" >/dev/null
+stage_web= stage_api=
+# Use real local manifest digests, never a fabricated registry reference.
+export WEB_REPOSITORY=gp-web BACKEND_REPOSITORY=gp-backend
+wd=$(docker image inspect --format '{{index .RepoDigests 0}}' "$WEB_IMAGE")
+bd=$(docker image inspect --format '{{index .RepoDigests 0}}' "$BACKEND_IMAGE")
+export WEB_SHA256="${wd##*@sha256:}" BACKEND_SHA256="${bd##*@sha256:}"
+"${compose[@]}" config -q
 started=yes
 up() {
   "${compose[@]}" up -d --no-build --pull never --force-recreate --wait --wait-timeout 150
@@ -68,7 +84,7 @@ started=no
 for component in web backend; do
   id=$backend
   if [[ $component == web ]]; then id=$web; fi
-  docker save -o .release/check.tar "$id"
+  docker save "$id" > .release/check.tar
   docker run --rm -v general-project-trivy-cache:/root/.cache/trivy \
     -v "$PWD/.release/check.tar:/image.tar:ro" aquasec/trivy:0.77.0 image \
     --scanners vuln,secret --quiet --format json --input /image.tar >".release/$component.json"
