@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Keep signing secrets out of package scripts, Docker and test subprocesses.
+unset KEYSTORE_PASSWORD KEY_PASSWORD KEYSTORE_BASE64
 cd "$(dirname "$0")/.."
 rm -f .release/candidate.json .release/mobile.json .release/verified.json .release/verified.tmp
 mkdir -p .release
@@ -36,7 +38,10 @@ export QDRANT_SYNC_TEST_URL="http://$(docker port "$qdrant" 6333/tcp)"
 curl -fsS --retry 20 --retry-delay 1 --retry-all-errors --max-time 3 "$QDRANT_SYNC_TEST_URL/healthz"
 pnpm test:server
 python3 tests/release_test.py
-docker run --rm -i rhysd/actionlint:1.7.12 - < .github/workflows/deploy.yml
+python3 tests/android_signing_test.py
+for workflow in .github/workflows/*.yml; do
+  docker run --rm -i rhysd/actionlint:1.7.12 - < "$workflow"
+done
 docker compose --env-file /dev/null -f docker-compose.yml config -q
 QDRANT_API_KEY=synthetic-config docker compose --env-file /dev/null -f docker-compose.yml -f infrastructure/qdrant.yml config -q
 gitleaks git . --redact --ignore-gitleaks-allow --no-banner

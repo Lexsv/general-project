@@ -14,11 +14,10 @@ From the repository root, use an isolated GP_TOOLS (default ~/Library/GeneralPro
 source mobile/env.sh
 sdkmanager --sdk_root="$ANDROID_HOME" 'platforms;android-37.0' 'build-tools;37.0.0' platform-tools emulator 'system-images;android-36;default;arm64-v8a'
 mobile/device.sh create
-pnpm build:mobile
-pnpm verify:mobile
+(cd mobile/android && ./gradlew :app:testDebugUnitTest :app:lint :app:assembleDebug)
 ```
 
-The mobile gate starts its own read-only emulator. Keep it stopped before verification. Use these commands separately for manual exploration in a persistent terminal
+See [Android signing](../docs/android-release-signing.md) before running `pnpm build:mobile` or `pnpm verify:mobile`. Both require the existing signing identity. The mobile gate starts its own read-only emulator. Keep it stopped before verification. Use these commands separately for manual exploration in a persistent terminal
 
 ```sh
 mobile/device.sh start -no-window

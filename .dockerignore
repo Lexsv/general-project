@@ -134,3 +134,6 @@
 **/.gradle
 **/.kotlin
 **/local.properties
+
+**/keystore.properties
+**/signing.properties

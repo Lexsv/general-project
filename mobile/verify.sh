@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+unset KEYSTORE_PASSWORD KEY_PASSWORD KEYSTORE_BASE64
 cd "$(dirname "$0")/.."
 source mobile/env.sh
 rm -f .release/mobile.json .release/verified.json .release/candidate.json

@@ -134,3 +134,6 @@ local.properties
 *.keystore
 *.iml
 captures/
+
+keystore.properties
+signing.properties
