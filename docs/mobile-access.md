@@ -51,3 +51,11 @@ After Stop or uncertain delivery, use **Check conversation**. The client fetches
 Use **Retry connection** for a temporary outage. Verify a certificate error with the server owner. There is no TLS override. A previously paired workspace that observes a lost session clears its contents and offers a new pairing code entry. A fresh launch without a session shows initial pairing. The Android shell provides only a one-way IME visibility hint for layout. Credentials and drafts never cross that interface.
 
 The browser check above also exercises independent drafts, failed restoration, lost delivery before and after commitment, cancellation, pending pairing, revocation, agent selection, streaming follow, focus return, long titles and wide Markdown at 360, 390 and 430 CSS px with 100% and 200% text. Its simulated failures are distinct from the real mobile HTTP authorization suite. Use a disposable emulator and synthetic data for device acceptance.
+
+## AND-02 — open pilot risk
+
+The original Android 16 incident followed stream cancellation and a Playground request rejected with HTTP 401. The preserved crash report records SIGTRAP on Chrome_IOThread in libwebviewchromium.so. Session loss unmounts the React workspace and aborts requests. The native activity disposes the WebView on server replacement or destruction. No evidence currently identifies the cause of the native crash.
+
+Recheck with the unchanged signed APK, a disposable HTTPS backend, mocked inference and a second control session. Expire only the active test grant inside the fixture. Verify a cancelled Chat stream, a completed Playground request, another request after expiry, and re-pairing. Separately expire while backgrounded and resume. Check the control session after each case. Never revoke all grants or force expiry on the pilot database.
+
+On Android 16 with WebView 133.0.6943.137 the two request-expiry sequences returned HTTP 401 and the background case detected session loss on resume. All three presented re-pairing, preserved the control session and kept the same app process. Playground completed after recovery. This does not establish a fix. On a physical device record Android and WebView versions, timing, actions, and the sanitized crash reason and native stack if it recurs. Exclude cookies, pairing codes, conversation text and provider data.
