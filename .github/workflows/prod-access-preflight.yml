@@ -1,0 +1,100 @@
+name: Private access preflight
+on: workflow_dispatch
+
+permissions: {}
+concurrency:
+  group: general-project-prod
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.repository == 'Lexsv/general-project' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: PROD
+    timeout-minutes: 6
+    steps:
+      - name: Refuse diagnostic logging
+        run: test "$RUNNER_DEBUG" != 1
+
+      - name: Join with the restricted OAuth identity
+        id: join
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
+        with:
+          oauth-client-id: ${{ secrets.TS_CLIENT_ID }}
+          oauth-secret: ${{ secrets.TS_CLIENT_SECRET }}
+          tags: ${{ secrets.TS_DEPLOY_TAG }}
+          hostname: gp-check-${{ github.run_id }}-${{ github.run_attempt }}
+          log-mode: quiet
+          use-cache: 'false'
+
+      - name: Verify network isolation and SSH restrictions
+        env:
+          TARGET: ${{ secrets.DEPLOY_HOST }}
+          LOGIN: ${{ secrets.DEPLOY_USER }}
+          EXPECTED_TAG: ${{ secrets.TS_DEPLOY_TAG }}
+          HOST_PIN: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          IDENTITY: ${{ secrets.DEPLOY_KEY }}
+        shell: python
+        run: |
+          import ipaddress, json, os, pathlib, re, socket, subprocess, tempfile
+
+          def check(ok, label):
+              if not ok:
+                  raise SystemExit("Failed: " + label)
+              print("Passed: " + label)
+
+          def probe(args):
+              return subprocess.run(args, stdin=subprocess.DEVNULL,
+                                    capture_output=True, timeout=15)
+
+          try:
+              host, login, tag, pin, key = (os.environ.pop(k) for k in
+                  ("TARGET", "LOGIN", "EXPECTED_TAG", "HOST_PIN", "IDENTITY"))
+              check(ipaddress.ip_address(host) in ipaddress.ip_network("100.64.0.0/10")
+                    and re.fullmatch(r"[a-z_][a-z0-9_-]*", login)
+                    and re.fullmatch(r"tag:[a-z0-9-]+", tag), "target format")
+              state = json.loads(subprocess.check_output(
+                  ["tailscale", "status", "--json"], stderr=subprocess.DEVNULL, timeout=10))
+              check(state["BackendState"] == "Running" and state["Self"]["Tags"] == [tag],
+                    "runner identity")
+              peers = list(state["Peer"].values())
+              check(len(peers) == 1 and host in peers[0]["TailscaleIPs"],
+                    "only the intended destination is visible")
+              with socket.create_connection((host, 22), timeout=8) as conn:
+                  check(conn.recv(255).startswith(b"SSH-"), "private SSH endpoint")
+              # Only a timeout is acceptable. A refused connection can mean an
+              # accessible port with no listener. Policy tests cover other peers.
+              for port in (443, 8085, 3018, 6333, 6334):
+                  try:
+                      with socket.create_connection((host, port), timeout=4):
+                          raise SystemExit("Unexpected network access")
+                  except TimeoutError:
+                      continue
+              print("Passed: excluded service ports timed out")
+              os.umask(0o077)
+              with tempfile.TemporaryDirectory() as tmp:
+                  path = pathlib.Path(tmp)
+                  (path / "identity").write_text(key.rstrip() + "\n")
+                  (path / "hosts").write_text(pin.rstrip() + "\n")
+                  ssh = ["ssh", "-F", "/dev/null", "-T", "-i", str(path / "identity"),
+                         "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes",
+                         "-o", "ConnectTimeout=8", "-o", "StrictHostKeyChecking=yes",
+                         "-o", "GlobalKnownHostsFile=/dev/null",
+                         "-o", "UserKnownHostsFile=" + str(path / "hosts")]
+                  # The installed public-key guard returns 1 for any command
+                  # except its single permitted verb. Never send that verb.
+                  result = probe(ssh + [login + "@" + host, "true"])
+                  check(result.returncode == 1 and not result.stdout,
+                        "host pin, authentication and command rejection")
+                  result = probe(ssh + ["-W", "127.0.0.1:22", login + "@" + host])
+                  check(result.returncode == 255 and b"administratively prohibited" in result.stderr,
+                        "SSH direct forwarding rejected")
+          except Exception:
+              raise SystemExit("Access check inconclusive or failed") from None
+
+      - name: Require runner logout
+        if: always() && steps.join.outcome == 'success'
+        run: |
+          set -eo pipefail
+          sudo -n tailscale logout >/dev/null 2>&1
+          tailscale status --json 2>/dev/null | python3 -c 'import json,sys; sys.exit(json.load(sys.stdin)["BackendState"] != "NeedsLogin")'
