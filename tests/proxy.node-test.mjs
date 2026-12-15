@@ -14,6 +14,10 @@ test('real frontend proxy forwards premature disconnects to execution streams', 
   const cancelled = new Set();
   const started = [];
   const api = createServer((req, res) => {
+    if (req.url === '/api/origin') {
+      res.end(JSON.stringify([req.headers.host, req.headers.origin, req.headers['x-forwarded-host']]));
+      return;
+    }
     const stream = createExecutionStream(res);
     started.push(req.url);
     stream.signal.addEventListener('abort', () => cancelled.add(req.url));
@@ -38,6 +42,21 @@ test('real frontend proxy forwards premature disconnects to execution streams', 
   });
   if (!proxy.listening) await once(proxy,'listening');
   const base = 'http://127.0.0.1:' + proxy.address().port;
+  const origin = (host, value) => new Promise((resolve, reject) => {
+    const req = request(base + '/api/origin', {headers:{Host:host,Origin:value,'X-Forwarded-Host':'fixture.invalid'}}, res => {
+      let text = '';
+      res.on('data', chunk => text += chunk);
+      res.on('end', () => resolve([res.statusCode,text]));
+    });
+    req.on('error',reject);
+    req.end();
+  });
+  assert.deepEqual(await origin('fixture.invalid','https://fixture.invalid'), [200,'["localhost","http://localhost",null]']);
+  for (const [host, value] of [
+    ['fixture.invalid','http://fixture.invalid'],['fixture.invalid','https://other.invalid'],
+    ['other.invalid','https://fixture.invalid'],['fixture.invalid:9443','https://fixture.invalid:9443'],
+    ['localhost','https://fixture.invalid']
+  ]) assert.equal((await origin(host,value))[0],403);
   for (const phase of ['stream','pending']) {
     const path = '/api/' + phase;
     const controller = new AbortController();

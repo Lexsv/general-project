@@ -35,6 +35,7 @@ services:
     image: ${WEB_REPOSITORY:-ghcr.io/lexsv/general-project-web}@sha256:${WEB_SHA256:?Use the release controller}
     environment:
       APP_ENV: PROD
+      PRIVATE_HTTPS_ORIGIN: ${PRIVATE_HTTPS_ORIGIN:-}
     network_mode: service:backend
     read_only: true
     healthcheck:
