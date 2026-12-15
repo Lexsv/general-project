@@ -55,3 +55,7 @@ Start again or recreate after configuration changes with `python3 -I release.py 
 - DEP-01 — Review cross-spawn 7.1.1 separately.
 - DEP-02 — Review Qdrant's Undici dependency update.
 - OPS-01 — Extend readiness response validation.
+
+- AND-01 — Define explicit backup and device-transfer exclusions for WebView session data. Recheck keyboard insets and navigation when replacing the deprecated Android window API. No backup leak was observed.
+- Review the development provider proxy header allowlist separately. Cookie stripping alone does not classify arbitrary client headers.
+- Exercise pairing and legacy conversation access on a representative upgrade fixture before rollout. Keep physical-device and private-network acceptance separate.

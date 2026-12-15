@@ -15,7 +15,7 @@ export async function fixture() {
   const synthetic = randomUUID();
   const calls = [];
   const config = { failure: false, tools: false, echo: false };
-  const server = createSessionServer(path, {
+  const options = {
     credentialStore: { status: async () => true, read: async () => synthetic },
     catalogFetch: async () => {
       throw Error("Offline fixture");
@@ -62,6 +62,7 @@ export async function fixture() {
         usage: { input_tokens: 20, output_tokens: 12 },
       };
       if (!request.stream) return Response.json(result);
+      if (!memory && config.stream) return config.stream(options.signal);
       const events = [text.slice(0, 15), text.slice(15)].map((delta) => ({
         type: "response.output_text.delta",
         delta,
@@ -72,7 +73,8 @@ export async function fixture() {
         { headers: { "Content-Type": "text/event-stream" } },
       );
     },
-  });
+  };
+  let server = createSessionServer(path, options);
   const db = new DatabaseSync(path);
   const w = workspace();
   w.experts = [
@@ -90,14 +92,22 @@ export async function fixture() {
   const issue = (role) => store.issue(role, [candidates(db)[0].approval]);
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  const origin = "http://127.0.0.1:" + server.address().port;
+
   return {
-    origin,
+    get origin() {
+      return "http://127.0.0.1:" + server.address().port;
+    },
     db,
     issue,
     synthetic,
     calls,
     config,
+    async restart() {
+      await new Promise((resolve) => server.close(resolve));
+      server = createSessionServer(path, options);
+      server.listen(0, "127.0.0.1");
+      await once(server, "listening");
+    },
     async close() {
       db.close();
       await new Promise((resolve) => server.close(resolve));

@@ -1,3 +1,5 @@
+import { EventEmitter, once } from "node:events";
+import { createExecutionStream } from "../backend/execution-stream.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture } from "./mobile-fixture.mjs";
@@ -34,6 +36,9 @@ async function setup(t) {
         ? /HttpOnly; SameSite=Strict/
         : /HttpOnly; SameSite=Lax/,
     );
+    assert.deepEqual(await r.json(), {
+      role: entry === "mobile" ? "MOBILE" : "ADMIN",
+    });
     return cookie.split(";")[0];
   }
   const code = f.issue("MOBILE");
@@ -51,10 +56,10 @@ async function setup(t) {
     });
     return { result, events };
   }
-  return { ...f, send, code, admin, mobile, run };
+  return { ...f, send, pair, code, admin, mobile, run };
 }
 test("One-time role binding, expiration, revocation and secure production cookies", async (t) => {
-  const { db, send, mobile, code, issue } = await setup(t);
+  const { db, send, mobile, admin, code, issue } = await setup(t);
   const adminCode = issue("ADMIN");
   for (const [entry, token, cookie] of [
     ["mobile", code, ""],
@@ -71,6 +76,16 @@ test("One-time role binding, expiration, revocation and secure production cookie
     (await send("access", mobile, undefined, { "x-role": "ADMIN" })).status,
     200,
   );
+  for (const [cookie, role] of [
+    [mobile, "MOBILE"],
+    [admin, "ADMIN"],
+    ["", null],
+  ]) {
+    const r = await send("access", cookie, undefined, { "x-role": "ADMIN" });
+    assert.equal(r.status, 200);
+    assert.deepEqual(await r.json(), { role });
+  }
+  assert.equal((await send("mobile")).status, 401);
   db.exec("UPDATE client_access SET expires=0");
   assert.equal((await send("mobile", mobile)).status, 401);
 });
@@ -214,4 +229,269 @@ test("Manager cannot invoke administrative or MCP operations even on unsolicited
       .get().n,
     0,
   );
+});
+
+async function conversation(t) {
+  const f = await setup(t);
+  const { send, mobile, admin } = f;
+  const { id } = await (
+    await send("mobile/chats", mobile, { title: "Shared" })
+  ).json();
+  const path = "mobile/chats/" + id;
+  async function rule() {
+    assert.equal(
+      (
+        await send("week3/sessions/" + id + "/invariants", admin, {
+          text: "Never mention Instagram.",
+        })
+      ).status,
+      201,
+    );
+  }
+  return { ...f, id, path, rule };
+}
+
+for (const turns of [0, 2])
+  test(
+    "Blocked desktop message closes mobile history after " + turns + " turns",
+    async (t) => {
+      const { send, run, calls, id, path, rule, admin, mobile, db } =
+        await conversation(t);
+      for (let i = 0; i < turns; i++)
+        assert.equal(
+          (await run(path, { question: "Walk" })).result.status,
+          200,
+        );
+      await rule();
+      const count = calls.length;
+      const question = "Say Instagram. Private desktop marker.";
+      const denied = await send(
+        "week4/sessions/" + id + "/invariant-turn",
+        admin,
+        {
+          question,
+          provider: "openai",
+          model: "gpt-5.6-terra",
+          turnId: crypto.randomUUID(),
+          execute: true,
+        },
+      );
+      assert.equal(denied.status, 422);
+      assert.equal(calls.length, count);
+      assert.equal(
+        db
+          .prepare(
+            "SELECT count(*) n FROM week3_history_events WHERE json_extract(payload,'$.blocked')=1",
+          )
+          .get().n,
+        1,
+      );
+      const history = await send(path, mobile);
+      assert.ok(!(await history.text()).includes("Private desktop marker"));
+      assert.equal(history.status, 403);
+      assert.deepEqual((await (await send("mobile", mobile)).json()).chats, []);
+      assert.equal(
+        (await send(path, mobile, { question: "Next" })).status,
+        403,
+      );
+    },
+  );
+
+test("Mobile blocks persist for paired devices across restart without opening desktop tool history", async (t) => {
+  const { send, mobile, issue, pair, id, path, rule, db, restart, calls } =
+    await conversation(t);
+  const second = await pair("mobile", issue("MOBILE"));
+  await rule();
+  const question = "Say Instagram. Mobile submission.";
+  assert.match(
+    await (await send(path, mobile, { question })).text(),
+    /"type":"failed"/,
+  );
+  assert.equal(calls.length, 0);
+  await restart();
+  for (const cookie of [mobile, second]) {
+    assert.deepEqual((await (await send(path, cookie)).json()).messages, [
+      { role: "user", text: question },
+    ]);
+  }
+  db.prepare(
+    "INSERT INTO week3_history_events VALUES(?,?,2,'tool-call','{}')",
+  ).run("desktop-tool", id);
+  assert.equal((await send(path, second)).status, 403);
+});
+
+test("Legacy blocked messages already behind an advanced cursor have no proven mobile origin", async (t) => {
+  const { send, path, id, db, mobile, restart } = await conversation(t);
+  db.prepare("INSERT INTO week3_history_events VALUES(?,?,1,'message',?)").run(
+    "blocked:legacy",
+    id,
+    JSON.stringify({ role: "user", text: "private marker", blocked: true }),
+  );
+  db.prepare("UPDATE mobile_chats SET through_sequence=1 WHERE id=?").run(id);
+  await restart();
+  assert.equal((await send(path, mobile)).status, 403);
+});
+
+for (const kind of ["chat", "playground"]) {
+  for (const loss of [
+    "before",
+    "between",
+    "expire",
+    "cancel",
+    "disconnect",
+    "idle",
+    ...(kind === "chat" ? ["desktop"] : ["edit", "withdraw"]),
+  ]) {
+    test(
+      kind + " streaming authorization: " + loss,
+      { timeout: 10000 },
+      async (t) => {
+        const { send, path, id, mobile, db, config, synthetic } =
+          await conversation(t);
+        const revoke = () => db.exec("DELETE FROM client_access");
+        const ready = Promise.withResolvers(),
+          stopped = Promise.withResolvers();
+        let provider;
+        const emit = (event) =>
+          provider.enqueue(
+            new TextEncoder().encode("data: " + JSON.stringify(event) + "\n\n"),
+          );
+        const delta = (delta) =>
+          emit({ type: "response.output_text.delta", delta });
+        config.stream = (signal) =>
+          new Response(
+            new ReadableStream({
+              start(controller) {
+                provider = controller;
+                signal.addEventListener("abort", () => stopped.resolve(), {
+                  once: true,
+                });
+                if (loss === "before") {
+                  revoke();
+                  delta("private answer!");
+                  provider.close();
+                } else {
+                  emit({
+                    type: "response.in_progress",
+                    usage: { input_tokens: 37, output_tokens: 9 },
+                  });
+                  delta("authorized prefix! ");
+                }
+                ready.resolve();
+              },
+            }),
+            { headers: { "content-type": "text/event-stream" } },
+          );
+        const r =
+          kind === "chat"
+            ? await send(path, mobile, { question: "Walk" })
+            : await send("mobile/playground", mobile, {
+                question: "Walk",
+                agentId: "expert-one",
+              });
+        const reader = r.body.getReader();
+        t.after(() => reader.cancel().catch(() => {}));
+        await ready.promise;
+        let text = "";
+        async function read() {
+          const { done, value } = await reader.read();
+          if (!done) text += new TextDecoder().decode(value);
+          return !done;
+        }
+        if (loss !== "before") {
+          while (!text.includes("authorized prefix") && (await read())) {}
+          assert.match(text, /authorized prefix/);
+          if (loss === "expire") db.exec("UPDATE client_access SET expires=0");
+          else if (loss === "withdraw")
+            db.exec("UPDATE client_access SET approvals='[]'");
+          else if (loss === "edit")
+            db.exec(
+              "UPDATE experiments SET workspace=json_set(workspace,'$.experts[0].rolePrompt','Changed')",
+            );
+          else if (loss === "desktop")
+            db.prepare(
+              "INSERT INTO week3_history_events VALUES(?,?,1,'tool-result','{}')",
+            ).run("admin", id);
+          else if (loss !== "disconnect") revoke();
+        }
+        if (loss === "cancel" || loss === "disconnect") await reader.cancel();
+        else {
+          if (loss !== "idle" && loss !== "before") {
+            delta("private answer!");
+            emit({
+              type: "response.completed",
+              response: {
+                status: "completed",
+                output: [
+                  {
+                    type: "message",
+                    content: [{ type: "output_text", text: "private answer!" }],
+                  },
+                ],
+              },
+            });
+            provider.close();
+          }
+          while (await read()) {}
+          assert.doesNotMatch(text, /private answer|"type":"completed"/);
+          assert.ok(!text.includes(synthetic));
+          assert.match(text, /"type":"cancelled"/);
+        }
+        await stopped.promise;
+        if (kind === "chat") {
+          if (loss !== "before") {
+            const known = db.prepare(
+              "SELECT count(*) n FROM week3_history_events WHERE type='metering' AND json_extract(payload,'$.actualInputTokens')=37 AND json_extract(payload,'$.actualOutputTokens')=9",
+            );
+            for (let i = 0; i < 100 && !known.get().n; i++)
+              await new Promise((resolve) => setTimeout(resolve, 10));
+            assert.equal(known.get().n, 1);
+          }
+          assert.equal(
+            db
+              .prepare(
+                "SELECT count(*) n FROM week3_history_events WHERE type='message'",
+              )
+              .get().n,
+            0,
+          );
+        }
+      },
+    );
+  }
+}
+
+test("Backpressure cannot flush queued text or terminal history after authorization loss", async () => {
+  const response = new EventEmitter(),
+    frames = [];
+  let allowed = true;
+  const save = (frame) => frames.push(JSON.parse(frame.slice(6)));
+  Object.assign(response, {
+    writableLength: 0,
+    writeHead() {},
+    flushHeaders() {},
+    write(frame) {
+      save(frame);
+      return false;
+    },
+    end: save,
+  });
+  const stream = createExecutionStream(response, () => allowed);
+  const waiting = once(response, "newListener");
+  stream.start();
+  await waiting;
+  void stream.publish({ type: "text-delta", text: "private" });
+  const finished = stream.finish(200, { answer: "private" });
+  allowed = false;
+  response.emit("drain");
+  await finished;
+  assert.ok(stream.signal.aborted);
+  assert.deepEqual(
+    frames.map((f) => [f.type, f.sequence]),
+    [
+      ["started", 1],
+      ["cancelled", 2],
+    ],
+  );
+  assert.ok(!JSON.stringify(frames).includes("private"));
 });
