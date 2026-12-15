@@ -354,7 +354,7 @@ export function createSessionServer(databasePath, options = {}) {
       return controller.signal;
     };
     let executionStream;
-    const openStream = () => executionStream ??= createExecutionStream(res);
+    const openStream = (authorized) => executionStream ??= createExecutionStream(res, authorized);
     const reply = (status, body, options) => {
       if (executionStream?.started) { void executionStream.finish(status,body,options?.streamFailure?.receipt,options?.streamFailure?.message); return; }
       if (res.destroyed) return;

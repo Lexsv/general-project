@@ -132,7 +132,17 @@ export function mobileRoutes(
       return denied();
     const choice = experiment && allowed().find((c) => c.agent.id === agentId);
     if (experiment && !choice) return denied();
-    const stream = openStream();
+    const approved = () => {
+      const grant = current();
+      return (
+        !!grant &&
+        (experiment
+          ? allowed(grant).some((c) => c.approval === choice.approval)
+          : owns())
+      );
+    };
+    if (!approved()) return denied();
+    const stream = openStream(approved);
     const turnId = randomUUID();
     try {
       if (!experiment) {
@@ -147,7 +157,7 @@ export function mobileRoutes(
           {
             stream,
             interactive: true,
-            mobileAccess: () => current() && owns(),
+            mobileAccess: approved,
           },
         );
         if (!current() || !owns()) throw Error();
@@ -155,8 +165,6 @@ export function mobileRoutes(
       }
       const { agent } = choice;
       const { provider, model, rolePrompt } = agent;
-      const approved = () =>
-        current() && allowed().some((c) => c.approval === choice.approval);
       stream.start(turnId);
       const signal = AbortSignal.any([
         stream.signal,
