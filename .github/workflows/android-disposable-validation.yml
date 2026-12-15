@@ -1,0 +1,159 @@
+name: Disposable Android signing verification
+on:
+  push:
+    branches: [feature/android-webview-integration]
+permissions:
+  contents: read
+jobs:
+  build:
+    if: >-
+      github.repository == 'Lexsv/general-project' && github.run_attempt == 1 && startsWith(github.event.head_commit.message, 'ci: validate Android APK with disposable credentials')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      sha256: ${{ steps.digest.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Prepare Android build tools
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          bash mobile/prepare-sdk.sh 'platforms;android-37.0' 'build-tools;37.0.0'
+      - name: Build unsigned payload without signing credentials
+        working-directory: mobile/android
+        run: ./gradlew --no-daemon --no-configuration-cache --no-build-cache :app:prepareUnsignedApk
+      - name: Record the unsigned APK digest
+        id: digest
+        working-directory: mobile/android/app/build/outputs/apk/release
+        run: |
+          set -euo pipefail
+          test -f app-release-unsigned.apk && test ! -L app-release-unsigned.apk
+          sha256sum app-release-unsigned.apk > app-release-unsigned.apk.sha256
+          cat app-release-unsigned.apk.sha256
+          echo "sha256=$(cut -d' ' -f1 app-release-unsigned.apk.sha256)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-${{ github.sha }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          retention-days: 1
+          path: |
+            mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk
+            mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk.sha256
+
+  sign:
+    needs: build
+    if: github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Require normal logging
+        run: test "$RUNNER_DEBUG" != 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Prepare Android tools
+        run: bash mobile/prepare-sdk.sh 'build-tools;37.0.0'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gp-unsigned
+          skip-decompress: 'true'
+          digest-mismatch: error
+      - name: Require reviewed revision and validate unsigned payload
+        env:
+          EXPECTED_SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --quiet HEAD
+          mkdir .disposable
+          cd .disposable
+          mkdir mobile infrastructure
+          cp ../mobile/{VERSION,VERSION_CODE,sign-apk.sh,sign-ci.sh} mobile/
+          python3 -I ../infrastructure/mobile_release.py --receive-apk "$RUNNER_TEMP/gp-unsigned" "$EXPECTED_SHA256"
+          echo "Unsigned integrity PASS $EXPECTED_SHA256"
+      - name: Prepare test-only verifier for the disposable certificate
+        working-directory: .disposable
+        run: |
+          cat > infrastructure/mobile_release.py <<'PY'
+          from pathlib import Path
+          import os, sys
+          from unittest.mock import patch
+          sys.path.insert(0, os.environ["GITHUB_WORKSPACE"] + "/infrastructure")
+          import mobile_release as gate
+
+          gate.require(sys.argv[1] == "--accept-apk")
+          folder = Path(sys.argv[2])
+          gate.require(not (folder / "release.jks").exists())
+          pin = Path("fixture.sha256").read_text().strip()
+          production = gate.EXPECTED_CERT
+          gate.require(pin != production)
+          try:
+              gate.inspect(os.environ["GITHUB_SHA"], folder)
+          except ValueError as error:
+              if str(error) != "Unexpected signing certificate":
+                  raise
+          else:
+              raise RuntimeError("Production pin accepted a disposable signer")
+          print("Production pin rejected disposable certificate as required")
+          with patch.object(gate, "EXPECTED_CERT", pin):
+              gate.accept_signed_apk(folder)
+              gate.verify_output()
+          gate.require(gate.EXPECTED_CERT == production)
+          print("Payload comparison and disposable certificate match PASS")
+          PY
+      - name: Exercise real CI signing with one disposable RSA-4096 JKS
+        working-directory: .disposable
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          keys="$RUNNER_TEMP/gp-disposable-keys"
+          mkdir -m 700 "$keys"
+          trap 'rm -f "$keys/fixture.jks"; rmdir "$keys"' EXIT
+          KEYSTORE_PASSWORD=$(openssl rand -hex 32)
+          KEY_PASSWORD=$(openssl rand -hex 32)
+          KEY_ALIAS=fixture
+          KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" KEY_PASSWORD="$KEY_PASSWORD" keytool -genkeypair \
+            -storetype JKS -keyalg RSA -keysize 4096 -sigalg SHA384withRSA -validity 2 \
+            -alias "$KEY_ALIAS" -keystore "$keys/fixture.jks" -dname CN=DisposableQA \
+            -storepass:env KEYSTORE_PASSWORD -keypass:env KEY_PASSWORD >/dev/null 2>&1
+          KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD" keytool -exportcert -keystore "$keys/fixture.jks" \
+            -storetype JKS -alias "$KEY_ALIAS" -storepass:env KEYSTORE_PASSWORD 2>/dev/null |
+            shasum -a 256 | cut -d' ' -f1 > fixture.sha256
+          # shellcheck disable=SC2034
+          KEYSTORE_BASE64=$(base64 < "$keys/fixture.jks" | tr -d '\n')
+          rm -f "$keys/fixture.jks"
+          (source mobile/sign-ci.sh)
+          unset KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_PASSWORD KEY_ALIAS
+          (cd mobile/android/app/build/verified && shasum -a 256 -c ./*.apk.sha256)
+          git diff --quiet HEAD -- ../infrastructure/mobile_release.py ../mobile
+      - name: Confirm removal of both key directories and discard test output
+        if: always()
+        run: |
+          set -euo pipefail
+          status=0
+          for name in gp-disposable-keys gp-android-signing; do
+            if [[ -e "$RUNNER_TEMP/$name" ]]; then
+              status=1
+              rm -rf -- "${RUNNER_TEMP:?}/$name"
+            fi
+            test ! -e "$RUNNER_TEMP/$name"
+          done
+          rm -rf -- .disposable
+          test ! -e .disposable
+          test "$status" = 0
+          echo 'Credential and signed APK cleanup PASS'
