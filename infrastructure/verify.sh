@@ -46,7 +46,7 @@ for component in web backend; do
     --label "org.opencontainers.image.version=$(cat "$component/VERSION")" \
     --label "org.opencontainers.image.title=$component" \
     --label "org.opencontainers.image.source=https://github.com/Lexsv/general-project" \
-    --target "$target" -t "gp-$component:$revision" -f infrastructure/Dockerfile -
+    --metadata-file ".release/$component-build.json" --target "$target" -t "gp-$component:$revision" -f infrastructure/Dockerfile -
 done
 web=$(docker image inspect --format '{{.Id}}' "$WEB_IMAGE")
 backend=$(docker image inspect --format '{{.Id}}' "$BACKEND_IMAGE")

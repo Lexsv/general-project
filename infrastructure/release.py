@@ -76,6 +76,16 @@ def inspect_image(ref, revision, name, number):
     return info["Id"]
 
 
+def verified_config(local, build, scanned):
+    # Docker classic uses the config ID. The containerd store can use the manifest ID.
+    config = build["containerimage.config.digest"]
+    manifest = build["containerimage.digest"]
+    require(re.fullmatch(SHA, config) and re.fullmatch(SHA, manifest), "Invalid BuildKit metadata")
+    require(local in (config, manifest), "Unexpected local image")
+    require(scanned == config, "Scan does not cover tested image")
+    return config
+
+
 def existing_image(tag, image):
     result = subprocess.run(["docker", "buildx", "imagetools", "inspect", "--raw", tag],
                             capture_output=True, text=True)
@@ -101,8 +111,9 @@ def publish(release):
         require(re.fullmatch(SHA, image) and inspect_image(image, revision, name, number) == image,
                 "Missing verified local image")
         manifest[name] = dict(image=repo(name), version=number)
-    tags = {n: repo(n) + ":" + manifest[n]["version"] for n in COMPONENTS}
-    existing = {n: existing_image(tags[n], receipt[n]) for n in COMPONENTS}
+    # Keep independent versions usable even when a sibling-only change updates both revision labels.
+    tags = {n: repo(n) + ":" + manifest[n]["version"] + "-" + revision for n in COMPONENTS}
+    existing = {n: existing_image(tags[n], receipt["configs"][n]) for n in COMPONENTS}
     for name in COMPONENTS:
         tag = tags[name]
         if not existing[name]:
@@ -111,7 +122,7 @@ def publish(release):
         raw = subprocess.check_output(["docker", "buildx", "imagetools", "inspect", "--raw", tag])
         digest = "sha256:" + hashlib.sha256(raw).hexdigest()
         remote = json.loads(output("docker", "buildx", "imagetools", "inspect", "--raw", repo(name) + "@" + digest))
-        require(remote["config"]["digest"] == receipt[name], "Registry artifact differs from tested image")
+        require(remote["config"]["digest"] == receipt["configs"][name], "Registry artifact differs from tested image")
         manifest[name]["digest"] = digest
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(validate(manifest), indent=2) + "\n")

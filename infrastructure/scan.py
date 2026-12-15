@@ -4,16 +4,17 @@ import json
 from pathlib import Path
 import sys
 
-from release import COMPONENTS, RECEIPT, inspect_image, require, version
+from release import COMPONENTS, RECEIPT, inspect_image, require, version, verified_config
 
 revision, web, backend = sys.argv[1:]
-receipt = dict(source=revision, checks="passed")
+receipt = dict(source=revision, checks="passed", configs={})
 blocked = False
 for component, image in zip(COMPONENTS, (web, backend)):
     number = version(Path(component, "VERSION").read_text().strip())
     receipt[component] = inspect_image(image, revision, component, number)
     report = json.loads(Path(".release", component + ".json").read_text())
-    require(report["Metadata"]["ImageID"] == image, "Scan does not cover tested image")
+    build = json.loads(Path(".release", component + "-build.json").read_text())
+    receipt["configs"][component] = verified_config(image, build, report["Metadata"]["ImageID"])
     require(report["Metadata"]["OS"]["Family"] == "alpine", "Missing OS scan")
     counts = Counter()
     secrets = 0

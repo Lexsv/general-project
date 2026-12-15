@@ -16,6 +16,16 @@ class ReleaseTests(unittest.TestCase):
         for component in release.COMPONENTS:
             self.m[component].update(image=release.repo(component), digest="sha256:" + "a" * 64)
 
+    def test_scan_binding_on_both_docker_stores(self):
+        config, manifest, unrelated = ("sha256:" + c * 64 for c in "abc")
+        build = {"containerimage.digest": manifest, "containerimage.config.digest": config}
+        for local in (config, manifest):
+            self.assertEqual(release.verified_config(local, build, config), config)
+            with self.assertRaises(ValueError):
+                release.verified_config(local, build, unrelated)
+        with self.assertRaises(ValueError):
+            release.verified_config(unrelated, build, config)
+
     def test_exact_manifest(self):
         self.assertEqual(release.validate(self.m), self.m)
 
