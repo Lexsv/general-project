@@ -147,10 +147,12 @@ def verify(revision):
     cert = os.environ.get("ANDROID_RELEASE_CERT_SHA256")
     require(cert == item["certificateSha256"] == EXPECTED_CERT)
     apk = ROOT / item["filename"]
+    unsigned = hashlib.sha256(UNSIGNED.read_bytes()).hexdigest()
     scan(apk)
     subprocess.run([sys.executable, "mobile/acceptance.py", apk], check=True)
     require(inspect(revision) == item)
-    evidence.write_text(json.dumps(dict(artifact=item, checks=CHECKS, signing="owner")))
+    require(unsigned == hashlib.sha256(UNSIGNED.read_bytes()).hexdigest())
+    evidence.write_text(json.dumps(dict(artifact=item, checks=CHECKS, signing="owner", unsignedSha256=unsigned)))
 
 
 def signing_output():

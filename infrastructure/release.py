@@ -49,7 +49,7 @@ def validate(m):
     for name in COMPONENTS:
         c = m[name]
         require(set(c) == {"image", "digest", "version"} and c["image"] == repo(name), "Unexpected image")
-        version(c["version"])
+        require(version(c["version"]) == m["release"], "Component version drift")
         require(re.fullmatch(SHA, c["digest"]), "Missing registry digest")
     return m
 
@@ -58,10 +58,15 @@ def selected(release):
     if not release:
         release = json.loads(Path("releases/current.yml").read_text())["release"]
     path = Path("releases") / version(release) / "manifest.yml"
+    import candidate
     import mobile_release
-    full = json.loads(path.read_text())
+    full = candidate.load(path)
     android = mobile_release.validate(full.pop("android"))
     m = validate(full)
+    require(android["version"] == m["release"], "Android version drift")
+    if output("git", "ls-tree", "--name-only", m["source"], "VERSION"):
+        require(candidate.versions(m["source"]) == (release, android["versionCode"]) and
+                android["source"] == m["source"], "Product metadata differs from source")
     run("git", "merge-base", "--is-ancestor", android["source"], m["source"])
     for key, filename in (("version", "VERSION"), ("versionCode", "VERSION_CODE")):
         require(output("git", "show", android["source"] + ":mobile/" + filename) == str(android[key]),
@@ -169,13 +174,22 @@ def verify_registry(tag, name, number, receipt):
 
 def publish(release):
     path = Path("releases") / version(release) / "manifest.yml"
-    require(not path.exists() or json.loads(path.read_text())["status"] == "draft", "Release already exists")
+    import candidate
+    require(not path.exists() or candidate.load(path)["status"] == "draft", "Release already exists")
     require(not output("git", "status", "--porcelain"), "Dirty source")
-    receipt = json.loads(RECEIPT.read_text())
+    receipt = candidate.load(RECEIPT)
     revision = output("git", "rev-parse", "HEAD")
     require(receipt["source"] == revision and receipt["checks"] == "passed", "Re-run pnpm verify")
     import mobile_release
+    product, code = candidate.versions()
+    require(product == release and receipt["release"] == product and
+            receipt["sourceTree"] == output("git", "rev-parse", "HEAD^{tree}"), "Stale product receipt")
+    candidate.available(product, code)
     android = mobile_release.checked(receipt["android"], revision)
+    require(android["version"] == product and android["versionCode"] == code, "Wrong APK version")
+    require(receipt["android"]["unsignedSha256"] == receipt["unsignedSha256"] ==
+            hashlib.sha256(mobile_release.UNSIGNED.read_bytes()).hexdigest(),
+            "Unsigned APK changed since verification")
     for previous in Path("releases").glob("*/manifest.yml"):
         record = json.loads(previous.read_text())
         if record.get("status") == "verified" and "android" in record:
@@ -191,7 +205,7 @@ def publish(release):
                 and inspect_image(image, revision, name, number) == (image, receipt["layers"][name]),
                 "Missing verified local image")
         manifest[name] = dict(image=repo(name), version=number)
-    # Keep independent versions usable even when a sibling-only change updates both revision labels.
+    # Tags identify the product and build commit. Deployment pins the checked registry digests.
     tags = {n: repo(n) + ":" + manifest[n]["version"] + "-" + revision for n in COMPONENTS}
     existing = {n: existing_image(tags[n], receipt["configs"][n]) for n in COMPONENTS}
     for name in COMPONENTS:
@@ -242,7 +256,25 @@ def deploy(m):
 
 if __name__ == "__main__":
     command, *args = sys.argv[1:]
-    if command == "publish":
+    if command in ("check-version", "check-tag", "prepare-version", "candidate", "check-candidate"):
+        import candidate
+        if command == "check-version":
+            print(*candidate.versions())
+        elif command == "check-tag":
+            product, code = candidate.versions()
+            require(args == ["android-v" + product], "Tag/version mismatch")
+            head = output("git", "rev-parse", "HEAD")
+            require(output("git", "rev-parse", "refs/tags/" + args[0] + "^{commit}") == head,
+                    "Tag does not target checkout")
+            candidate.available(product, code, head)
+        elif command == "prepare-version":
+            require(not output("git", "status", "--porcelain"), "Start from a clean tree")
+            print(*candidate.prepare(*args))
+        elif command == "candidate":
+            print(json.dumps(candidate.new_candidate(*args), indent=2))
+        else:
+            print(candidate.inspect_candidate(*args))
+    elif command == "publish":
         publish(*args)
     elif command == "select":
         print(json.dumps(selected(*args)))
