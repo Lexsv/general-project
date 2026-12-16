@@ -1,3 +1,4 @@
+import { run as savedRun } from "../backend/fixtures/experiment.mjs";
 import { EventEmitter, once } from "node:events";
 import { createExecutionStream } from "../backend/execution-stream.mjs";
 import { test } from "node:test";
@@ -138,11 +139,14 @@ test("Desktop explicit reveal and ordinary status, deny all privileged requests 
     }
   assert.equal(calls.length, 0);
 });
-test("Mobile chat uses stored credentials, streams sanitized text and restores only mobile history", async (t) => {
+test("Mobile chat uses stored credentials, streams sanitized text and restores shared history", async (t) => {
   const { admin, mobile, send, synthetic, config, run, calls, db } =
     await setup(t);
   const desktop = await (await send("week3/sessions", admin, {})).json();
-  assert.equal((await send("mobile/chats/" + desktop.id, mobile)).status, 403);
+  assert.deepEqual(
+    await (await send("mobile/chats/" + desktop.id, mobile)).json(),
+    { messages: [] },
+  );
   const { id } = await (
     await send("mobile/chats", mobile, { title: "Walk" })
   ).json();
@@ -168,11 +172,11 @@ test("Mobile chat uses stored credentials, streams sanitized text and restores o
     JSON.stringify({ role: "assistant", text: "Private desktop answer" }),
     id,
   );
-  assert.equal((await send(path, mobile)).status, 403);
   assert.equal(
-    (await send(path, mobile, { question: "Continue" })).status,
-    403,
+    (await (await send(path, mobile)).json()).messages.at(-1).text,
+    "Private desktop answer",
   );
+  assert.equal((await run(path, { question: "Continue" })).result.status, 200);
 });
 test("Only approved Playground agents execute. Raw config, provider errors and tool calls stay private", async (t) => {
   const { db, mobile, send, synthetic, config, run, calls } = await setup(t);
@@ -253,7 +257,9 @@ async function conversation(t) {
 
 for (const turns of [0, 2])
   test(
-    "Blocked desktop message closes mobile history after " + turns + " turns",
+    "Blocked desktop message stays outside shared history after " +
+      turns +
+      " turns",
     async (t) => {
       const { send, run, calls, id, path, rule, admin, mobile, db } =
         await conversation(t);
@@ -288,11 +294,13 @@ for (const turns of [0, 2])
       );
       const history = await send(path, mobile);
       assert.ok(!(await history.text()).includes("Private desktop marker"));
-      assert.equal(history.status, 403);
-      assert.deepEqual((await (await send("mobile", mobile)).json()).chats, []);
+      assert.equal(history.status, 200);
+      assert.deepEqual((await (await send("mobile", mobile)).json()).chats, [
+        { id, title: "Shared" },
+      ]);
       assert.equal(
-        (await send(path, mobile, { question: "Next" })).status,
-        403,
+        (await (await send(path, mobile)).json()).messages.length,
+        turns * 2,
       );
     },
   );
@@ -317,7 +325,9 @@ test("Mobile blocks persist for paired devices across restart without opening de
   db.prepare(
     "INSERT INTO week3_history_events VALUES(?,?,2,'tool-call','{}')",
   ).run("desktop-tool", id);
-  assert.equal((await send(path, second)).status, 403);
+  assert.deepEqual(await (await send(path, second)).json(), {
+    messages: [{ role: "user", text: question }],
+  });
 });
 
 test("Legacy blocked messages already behind an advanced cursor have no proven mobile origin", async (t) => {
@@ -329,7 +339,65 @@ test("Legacy blocked messages already behind an advanced cursor have no proven m
   );
   db.prepare("UPDATE mobile_chats SET through_sequence=1 WHERE id=?").run(id);
   await restart();
-  assert.equal((await send(path, mobile)).status, 403);
+  assert.deepEqual(await (await send(path, mobile)).json(), { messages: [] });
+});
+
+test("Paired clients share desktop turns without granting tools or exposing tool payloads", async (t) => {
+  const { admin, mobile, send, issue, pair, calls, run, db, restart } =
+    await setup(t);
+  const second = await pair("mobile", issue("MOBILE"));
+  const { id } = await (await send("week3/sessions", admin, {})).json();
+  const path = "mobile/chats/" + id;
+  assert.equal((await send(path)).status, 401);
+  const desktop = await send(
+    "week4/sessions/" + id + "/invariant-turn",
+    admin,
+    {
+      question: "Desktop walk",
+      provider: "openai",
+      model: "gpt-5.6-terra",
+      turnId: crypto.randomUUID(),
+      execute: true,
+    },
+  );
+  assert.equal(desktop.status, 200);
+  db.prepare(
+    "INSERT INTO week3_history_events SELECT ?,?,max(sequence)+1,'tool-result',? FROM week3_history_events WHERE sessionId=?",
+  ).run(
+    "private-tool",
+    id,
+    JSON.stringify({ arguments: "hidden-tool-marker" }),
+    id,
+  );
+  await restart();
+  for (const cookie of [mobile, second]) {
+    assert.deepEqual((await (await send("mobile", cookie)).json()).chats, [
+      { id, title: "New session" },
+    ]);
+    const data = await (await send(path, cookie)).json();
+    assert.equal(data.messages[0].text, "Desktop walk");
+    assert.ok(
+      data.messages.every((m) => Object.keys(m).join() === "role,text"),
+    );
+    assert.doesNotMatch(JSON.stringify(data), /hidden-tool-marker/);
+  }
+  const start = calls.length;
+  assert.equal(
+    (await run(path, { question: "Continue on mobile" })).result.status,
+    200,
+  );
+  assert.ok(calls.slice(start).every((r) => !r.tools?.length));
+  assert.doesNotMatch(JSON.stringify(calls.slice(start)), /hidden-tool-marker/);
+  assert.match(
+    await (await send("week3/sessions/" + id + "/events", admin)).text(),
+    /Continue on mobile/,
+  );
+  const created = await (
+    await send("mobile/chats", second, { title: "From phone" })
+  ).json();
+  assert.ok(
+    (await (await send("week3/sessions", admin)).text()).includes(created.id),
+  );
 });
 
 for (const kind of ["chat", "playground"]) {
@@ -494,4 +562,150 @@ test("Backpressure cannot flush queued text or terminal history after authorizat
     ],
   );
   assert.ok(!JSON.stringify(frames).includes("private"));
+});
+
+test("GP-03 paired devices share only matching saved Playground snapshots across workspace profiles", async (t) => {
+  const { mobile, admin, pair, issue, send, db, calls } = await setup(t);
+  const second = await pair("mobile", issue("MOBILE"));
+  const otherAdmin = await pair("desktop", issue("ADMIN"));
+  const h = { "x-day18-ui": "experiments" };
+  const { workspace } = await (
+    await send("experiments/week1-default", admin, undefined, h)
+  ).json();
+  const expert = workspace.experts[0];
+  const saved = "experiments/gp03";
+  assert.equal(
+    (
+      await send(
+        "experiments",
+        admin,
+        { id: "gp03", name: "Saved QA", workspace },
+        h,
+      )
+    ).status,
+    201,
+  );
+  async function save(id, snapshotExpert, resultExpert) {
+    const run = savedRun(id);
+    run.snapshot.experts = [snapshotExpert];
+    run.results[0].expert = resultExpert;
+    run.results[0].attempts[0].actualModel = resultExpert.model;
+    run.snapshot.question = id + " question";
+    run.results[0].attempts[0].text = id + " answer";
+    const r = await send(
+      saved + "/runs/" + id,
+      admin,
+      { run, expectedRevision: 0 },
+      h,
+      "PUT",
+    );
+    assert.equal(r.status, snapshotExpert === resultExpert ? 200 : 409);
+  }
+  await save("visible", expert, expert);
+  const old = { ...expert, rolePrompt: "Private previous instructions" };
+  await save("old", old, old);
+  await save("mismatch", expert, old);
+  await save("forged", old, expert);
+  const url = "mobile/playground?agentId=" + expert.id;
+  const history = async (cookie, user) => {
+    const response = await send(url + "&user_id=" + user, cookie, undefined, {
+      "x-user-id": user,
+    });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  // There are no per-user Playground owners. Client identity hints grant nothing.
+  const profiles = [];
+  for (const [name, cookie] of [
+    ["First QA", admin],
+    ["Second QA", otherAdmin],
+  ]) {
+    const created = await send("users", cookie, { name });
+    assert.equal(created.status, 201);
+    const { id } = await created.json();
+    profiles.push(id);
+    const session = await send("week3/sessions", cookie, { profileId: id });
+    assert.ok(session.ok);
+  }
+  assert.notEqual(profiles[0], profiles[1]);
+  const first = await history(mobile, profiles[0]);
+  assert.deepEqual(first, await history(second, profiles[1]));
+  assert.deepEqual(first.configuration, {
+    model: expert.model,
+    provider: expert.provider,
+    maxTokens: expert.maxTokens,
+  });
+  assert.equal(first.items.length, 1);
+  const item = first.items[0];
+  assert.deepEqual(item, {
+    cursor: item.cursor,
+    experiment: "Saved QA",
+    question: "visible question",
+    answer: "visible answer",
+    started: 1,
+  });
+  assert.doesNotMatch(
+    JSON.stringify(first),
+    /rolePrompt|reference|evaluation|diagnostic|instructions|old answer|forged|mismatch/i,
+  );
+  assert.equal(
+    (await (await send(saved, otherAdmin, undefined, h)).json()).runs.length,
+    2,
+  );
+  assert.equal((await send(saved, mobile, undefined, h)).status, 403);
+  assert.equal(
+    (
+      await send(
+        "mobile/playground?agentId=unapproved&user_id=system-one",
+        second,
+      )
+    ).status,
+    403,
+  );
+  assert.equal((await send(url + "&before=0", mobile)).status, 400);
+  assert.equal((await send(url)).status, 401);
+  assert.equal(calls.length, 0);
+  for (const cookie of [mobile, second]) {
+    const r = await send("mobile/playground", cookie, {
+      agentId: expert.id,
+      question: item.question,
+    });
+    assert.equal((await readExecutionResponse(r)).status, 200);
+  }
+  assert.equal(calls.length, 2);
+  assert.ok(
+    calls.every((c) => !JSON.stringify(c).includes("Synthetic reference")),
+  );
+  for (let i = 0; i < 10; i++) await save("page" + i, expert, expert);
+  const latest = await history(mobile, profiles[1]);
+  assert.equal(latest.items.length, 10);
+  assert.equal(latest.items[0].question, "page9 question");
+  const older = await (
+    await send(url + "&before=" + latest.next, second)
+  ).json();
+  assert.deepEqual(older.items, [item]);
+  assert.equal(older.next, null);
+  const restricted = await pair(
+    "mobile",
+    accessStore(db, false).issue("MOBILE"),
+  );
+  assert.equal((await send(url, restricted)).status, 403);
+  assert.deepEqual(
+    (await (await send("mobile", restricted)).json()).agents,
+    [],
+  );
+  db.exec(
+    "UPDATE experiments SET workspace=json_set(workspace,'$.experts[0].rolePrompt','Changed') WHERE id='week1-default'",
+  );
+  assert.equal((await send(url, second)).status, 403);
+  assert.equal(
+    (
+      await send("mobile/playground", second, {
+        agentId: expert.id,
+        question: "Test",
+      })
+    ).status,
+    403,
+  );
+  assert.equal(calls.length, 2);
 });

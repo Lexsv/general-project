@@ -85,7 +85,7 @@ export function createChatCommands(db, store, makeAdapter, compatibility, option
       // Protected turns never enter the separate profile-instruction workflow.
       const refs = {sessionId: s.id, runId: input.turnId, messageId: "user-" + input.turnId};
       let prepared;
-      if (!rules.length) {
+      if (!rules.length && !mobileAccess) {
         const profile = resolveSessionPersonalization(db, s.id);
         if (!profile.ok) throw new InvariantError(503, "The chat profile could not be loaded.");
         if (profile.data.profileId !== "general") prepared = options.turnContexts.create(refs);

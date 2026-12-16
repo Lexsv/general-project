@@ -10,12 +10,25 @@ type Catalog = {
   chats: { id: string; title: string }[];
   agents: { id: string; name: string }[];
 };
+export type SavedTrials = {
+  configuration: { model: string; provider: string; maxTokens: number };
+  items: {
+    cursor: number;
+    experiment: string;
+    started: number;
+    question: string;
+    answer: string;
+  }[];
+  next: number | null;
+};
 type Trial = {
   agent: string;
   question: string;
   answer: string;
   status: "Running" | "Run complete" | "Stopped" | "Run interrupted";
 };
+class ConversationDenied extends Error {}
+
 type Pending = { question: string; count: number; stopped: boolean };
 type History = "loading" | "ready" | "failed" | "check";
 const mode = () =>
@@ -26,6 +39,10 @@ export function useMobileWorkspace(end: () => void, refresh: () => void) {
   const [catalog, setCatalog] = useState<Catalog>();
   const [chat, setChat] = useState("");
   const [agent, setAgent] = useState("");
+  const selectedId = useRef("");
+  const catalogRequest = useRef(0);
+  const appliedCatalog = useRef(0);
+  const experiment = useRef<AbortController | null>(null);
   const [messages, show] = useState<Message[]>([]);
   const [history, setHistory] = useState<History>("loading");
   const [notice, say] = useState("");
@@ -41,9 +58,9 @@ export function useMobileWorkspace(end: () => void, refresh: () => void) {
   const key = isChat ? chat : "playground";
   const text = drafts[key] ?? "";
   const edit = (value: string) => setDrafts((d) => ({ ...d, [key]: value }));
-  const disabled =
-    !catalog || running || (isChat ? history !== "ready" : !agent);
   const selected = catalog?.agents.find((a) => a.id === agent);
+  const disabled =
+    !catalog || running || (isChat ? history !== "ready" : !selected);
   const title =
     catalog?.chats.find((c) => c.id === chat)?.title ?? "New conversation";
   async function request(path: string, signal: AbortSignal, body?: object) {
@@ -63,9 +80,74 @@ export function useMobileWorkspace(end: () => void, refresh: () => void) {
         : {}),
     });
     if (r.status === 401) end();
-    if (r.status === 403) refresh();
+    if (r.status === 403) {
+      if (path.startsWith("/chats/")) throw new ConversationDenied();
+      refresh();
+    }
     if (!r.ok) throw Error();
     return r;
+  }
+  function selectAgent(id: string) {
+    selectedId.current = id;
+    setAgent(id);
+    result(undefined);
+    keep(undefined);
+  }
+  // A pending Chat read may finish after the user has selected or run an agent.
+  async function loadCatalog(signal: AbortSignal) {
+    const sequence = ++catalogRequest.current;
+    const data: Catalog = await (await request("", signal)).json();
+    if (signal.aborted || sequence <= appliedCatalog.current) return;
+    const initial = appliedCatalog.current === 0;
+    appliedCatalog.current = sequence;
+    setCatalog(data);
+    if (initial) selectAgent(data.agents[0]?.id ?? "");
+    else if (
+      selectedId.current &&
+      !data.agents.some((a) => a.id === selectedId.current)
+    ) {
+      selectAgent("");
+      setDrafts((d) => ({ ...d, playground: "" }));
+      if (experiment.current) {
+        experiment.current.abort();
+        update("");
+      }
+    }
+    return data;
+  }
+  async function refreshChats(signal: AbortSignal) {
+    try {
+      await loadCatalog(signal);
+    } catch {
+      // Keep the last permitted list offline. request handles authorization loss.
+    }
+  }
+  // A deleted chat invalidates its own transcript and draft, never a parallel trial.
+  async function discardChat(id: string, signal: AbortSignal, data?: Catalog) {
+    pending.current.delete(id);
+    setDrafts((current) => {
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+    setCatalog(
+      (c) =>
+        c && {
+          ...c,
+          chats: data?.chats ?? c.chats.filter((x) => x.id !== id),
+        },
+    );
+    show([]);
+    setChat("");
+    say(
+      "Conversation unavailable. Select another conversation or start a new one.",
+    );
+    if (!data) {
+      setHistory("loading");
+      await refreshChats(AbortSignal.any([signal, AbortSignal.timeout(10000)]));
+    }
+    if (!signal.aborted || active.current?.signal === signal)
+      setHistory("ready");
   }
   // A selection owns its read and its draft. No previous transcript survives a switch.
   async function open(id?: string) {
@@ -78,10 +160,8 @@ export function useMobileWorkspace(end: () => void, refresh: () => void) {
     setHistory("loading");
     try {
       if (id === undefined || (id === "" && pending.current.has(""))) {
-        const data: Catalog = await (await request("", c.signal)).json();
-        if (c.signal.aborted) return;
-        setCatalog(data);
-        setAgent(data.agents[0]?.id ?? "");
+        const data = await loadCatalog(c.signal);
+        if (!data) return;
         id ??= data.chats[0]?.id ?? "";
       }
       setChat(id);
@@ -104,8 +184,11 @@ export function useMobileWorkspace(end: () => void, refresh: () => void) {
         } else say("No matching message found. Review before sending again.");
       }
       setHistory("ready");
-    } catch {
-      if (!c.signal.aborted) setHistory("failed");
+    } catch (error) {
+      if (c.signal.aborted) return;
+      if (id && error instanceof ConversationDenied) {
+        await discardChat(id, c.signal);
+      } else setHistory("failed");
     } finally {
       if (read.current === c) read.current = null;
     }
@@ -127,19 +210,27 @@ export function useMobileWorkspace(end: () => void, refresh: () => void) {
       active.current?.abort();
     };
   }, []);
+  async function savedTrials(
+    signal: AbortSignal,
+    before?: number,
+  ): Promise<SavedTrials> {
+    const params = new URLSearchParams({ agentId: agent });
+    if (before !== undefined) params.set("before", String(before));
+    return (await request("/playground?" + params, signal)).json();
+  }
   function choose(id: string) {
     if (isChat) void open(id);
-    else if (id !== agent) {
-      setAgent(id);
-      result(undefined);
-      keep(undefined);
-    }
+    else if (id !== agent && catalog?.agents.some((a) => a.id === id))
+      selectAgent(id);
   }
   async function submit() {
     const question = text.trim();
-    if (!question || disabled || active.current || read.current) return;
+    if (!question || disabled || active.current || (isChat && read.current))
+      return;
     const controller = new AbortController();
     active.current = controller;
+    if (!isChat) experiment.current = controller;
+    const withdrawn = () => !isChat && selectedId.current !== agent;
     const signal = controller.signal;
     working(true);
     update("");
@@ -167,13 +258,21 @@ export function useMobileWorkspace(end: () => void, refresh: () => void) {
         {
           signal,
           onEvent(event) {
+            if (withdrawn()) return;
             progress = reduceExecution(progress, event);
             update(progress.text);
           },
         },
       );
+      // A stream can report an authorization failure after HTTP headers were sent.
+      if (response.status === 401) return end();
+      if (response.status === 403) {
+        if (isChat) throw new ConversationDenied();
+        return refresh();
+      }
       if (!response.ok) throw Error();
       const data = await response.json();
+      if (withdrawn()) return;
       if (isChat) show(data.messages);
       else {
         const complete: Trial = {
@@ -185,7 +284,12 @@ export function useMobileWorkspace(end: () => void, refresh: () => void) {
         keep(complete);
       }
       setDrafts((d) => ({ ...d, [isChat ? id : "playground"]: "" }));
-    } catch {
+    } catch (error) {
+      if (withdrawn()) return;
+      if (isChat && id && error instanceof ConversationDenied) {
+        await discardChat(id, signal);
+        return;
+      }
       if (isChat) {
         pending.current.set(id, {
           question,
@@ -202,28 +306,25 @@ export function useMobileWorkspace(end: () => void, refresh: () => void) {
       // A cancelled SSE terminal may indicate a revoked grant. Only retry a read.
       if (!signal.aborted) {
         try {
-          const data: Catalog = await (
-            await request(
-              "",
-              AbortSignal.any([signal, AbortSignal.timeout(10000)]),
-            )
-          ).json();
-          if (
-            (isChat && id && !data.chats.some((x) => x.id === id)) ||
-            (!isChat && !data.agents.some((x) => x.id === agent))
-          )
-            refresh();
+          const data = await loadCatalog(
+            AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+          );
+          if (data && isChat && id && !data.chats.some((x) => x.id === id))
+            await discardChat(id, signal, data);
         } catch {
           /* The draft stays in memory while offline. */
         }
       }
     } finally {
+      experiment.current = null;
       active.current = null;
       working(false);
       update("");
     }
   }
   return {
+    refreshChats,
+    savedTrials,
     tab,
     isChat,
     catalog,

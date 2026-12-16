@@ -21,7 +21,7 @@ import PlayArrowOutlined from "@mui/icons-material/PlayArrowOutlined";
 import Send from "@mui/icons-material/SendOutlined";
 import Stop from "@mui/icons-material/Stop";
 import { AnswerMarkdown } from "./answer-markdown";
-import { useMobileWorkspace } from "./mobile-workspace";
+import { useMobileWorkspace, type SavedTrials } from "./mobile-workspace";
 import "./mobile.css";
 
 const Reply = memo(function Reply({
@@ -55,6 +55,41 @@ export default function Mobile(props: {
   const w = useMobileWorkspace(props.end, props.refresh);
   const { isChat, chat, agent, catalog, history: phase, running, trial } = w;
   const [sheet, setSheet] = useState(false);
+  const [showSaved, setSaved] = useState(false);
+  const saved = showSaved && !!agent && !isChat;
+  const [page, setPage] = useState<SavedTrials>();
+  const [failed, setFailed] = useState(false);
+  const [before, setBefore] = useState<number>();
+  const [selection, setSelection] = useState("");
+  const question = useRef<HTMLTextAreaElement>(null);
+  const focusQuestion = useRef(false);
+  useEffect(() => {
+    if (!agent) {
+      setPage(undefined);
+      setSelection("");
+      setSaved(false);
+      return;
+    }
+    if (!sheet || !saved) return;
+    const controller = new AbortController();
+    setPage(undefined);
+    setFailed(false);
+    w.savedTrials(controller.signal, before).then(
+      (data) => {
+        if (!controller.signal.aborted) setPage(data);
+      },
+      () => {
+        if (!controller.signal.aborted) setFailed(true);
+      },
+    );
+    return () => controller.abort();
+  }, [sheet, saved, agent, before]);
+  useEffect(() => {
+    if (!sheet || !isChat) return;
+    const controller = new AbortController();
+    void w.refreshChats(controller.signal);
+    return () => controller.abort();
+  }, [sheet, isChat]);
   const picker = useRef<HTMLButtonElement>(null);
   const lane = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
@@ -74,7 +109,10 @@ export default function Mobile(props: {
     const el = lane.current;
     if (el && follow.current) el.scrollTop = el.scrollHeight;
   }, [w.delta, w.messages, trial, phase, isChat, running]);
-  const name = isChat ? w.title : (w.selected?.name ?? "No approved agents");
+  const name = isChat
+    ? w.title
+    : (w.selected?.name ??
+      (catalog?.agents.length ? "Choose an agent" : "No approved agents"));
   const options = isChat ? catalog?.chats : catalog?.agents;
   const label = isChat ? "Conversations" : "Select an agent";
   const loading = phase === "loading" && (isChat || !catalog);
@@ -97,10 +135,11 @@ export default function Mobile(props: {
           className="picker"
           ref={picker}
           aria-haspopup="dialog"
-          aria-expanded={sheet}
+          aria-expanded={sheet && !saved}
           aria-label={label + ", " + name}
           disabled={locked || !options?.length}
           onClick={() => {
+            setSaved(false);
             window.history.pushState({ mobileSheet: true }, "", location.href);
             setSheet(true);
           }}
@@ -122,6 +161,27 @@ export default function Mobile(props: {
             <Add />
           </IconButton>
         )}
+        {!isChat && agent && (
+          <Button
+            disabled={locked}
+            aria-haspopup="dialog"
+            aria-expanded={sheet && saved}
+            onClick={() => {
+              setPage(undefined);
+              setFailed(false);
+              setBefore(undefined);
+              setSaved(true);
+              window.history.pushState(
+                { mobileSheet: true },
+                "",
+                location.href,
+              );
+              setSheet(true);
+            }}
+          >
+            Saved tasks and history
+          </Button>
+        )}
       </header>
       <Drawer
         anchor="bottom"
@@ -133,38 +193,117 @@ export default function Mobile(props: {
             "aria-labelledby": "selection-title",
             className: "gp-mobile sheet",
           },
-          transition: { onExited: () => picker.current?.focus() },
+          transition: {
+            onExited: () => {
+              if (focusQuestion.current) question.current?.focus();
+              else picker.current?.focus();
+              focusQuestion.current = false;
+            },
+          },
         }}
       >
         <div className="grip" />
         <div className="sheet-title">
-          <h2 id="selection-title">{label}</h2>
+          <h2 id="selection-title">
+            {saved ? "Saved tasks and history" : label}
+          </h2>
           <IconButton aria-label="Close" onClick={close}>
             <Close />
           </IconButton>
         </div>
-        {!isChat && <p>Only agents approved for this device appear here.</p>}
-        <div className="rows">
-          {options?.map((item) => {
-            const current = item.id === (isChat ? chat : agent);
-            return (
-              <ListItemButton
-                component="button"
-                key={item.id}
-                selected={current}
-                aria-current={current}
-                onClick={() => {
-                  close();
-                  w.choose(item.id);
-                }}
-              >
-                {isChat ? <ChatOutlined /> : <ScienceOutlined />}
-                <span>{"title" in item ? item.title : item.name}</span>
-                {current && <Check color="primary" />}
-              </ListItemButton>
-            );
-          })}
-        </div>
+        {saved ? (
+          <div className="rows">
+            {failed ? (
+              <p role="alert">
+                Unable to load saved tasks. Close and try again.
+              </p>
+            ) : !page ? (
+              <p role="status">Loading saved tasks…</p>
+            ) : (
+              <>
+                <p>
+                  {name} · {page.configuration.provider} ·{" "}
+                  {page.configuration.model} · {page.configuration.maxTokens}{" "}
+                  max tokens
+                </p>
+                {!page.items.length && (
+                  <p>No saved runs for this approved configuration.</p>
+                )}
+                {page.items.map((item) => (
+                  <article key={item.cursor}>
+                    <strong>{item.experiment}</strong> ·{" "}
+                    {new Date(item.started).toLocaleString()}
+                    <p>
+                      <strong>Question</strong> {item.question}
+                    </p>
+                    <p>
+                      <strong>Answer</strong>{" "}
+                      <span>{item.answer || "No completed answer"}</span>
+                    </p>
+                    <Button
+                      disabled={
+                        !item.question.trim() ||
+                        item.question.length > 8000 ||
+                        (!!w.text && w.text !== item.question)
+                      }
+                      onClick={() => {
+                        w.edit(item.question);
+                        focusQuestion.current = true;
+                        close();
+                      }}
+                    >
+                      Use question
+                    </Button>
+                  </article>
+                ))}
+                {w.text && (
+                  <p>Clear your draft before choosing another question.</p>
+                )}
+                {page.next !== null && (
+                  <Button onClick={() => setBefore(page.next!)}>
+                    Older runs
+                  </Button>
+                )}
+                {before !== undefined && (
+                  <Button onClick={() => setBefore(undefined)}>
+                    Latest runs
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
+        ) : (
+          <>
+            {!isChat && (
+              <p>Only agents approved for this device appear here.</p>
+            )}
+            <div className="rows">
+              {options?.map((item) => {
+                const current = item.id === (isChat ? chat : agent);
+                return (
+                  <ListItemButton
+                    component="button"
+                    key={item.id}
+                    selected={current}
+                    aria-current={current}
+                    onClick={() => {
+                      if (!isChat) {
+                        focusQuestion.current = true;
+                        setSelection(item.id);
+                      }
+                      close();
+                      w.choose(item.id);
+                    }}
+                  >
+                    {isChat ? <ChatOutlined /> : <ScienceOutlined />}
+                    <span>{"title" in item ? item.title : item.name}</span>
+                    {current && <Check color="primary" />}
+                  </ListItemButton>
+                );
+              })}
+            </div>
+          </>
+        )}
       </Drawer>
       <section
         className="lane"
@@ -188,13 +327,17 @@ export default function Mobile(props: {
         {running && isChat && <Question text={w.text} />}
         {!locked &&
           catalog &&
-          (isChat ? !w.messages.length && phase === "ready" : !trial) && (
+          (isChat
+            ? !w.messages.length && phase === "ready"
+            : !trial && (selection !== agent || !!w.text || !agent)) && (
             <p className="hint">
               {isChat
                 ? "Start a conversation with your assistant."
                 : agent
                   ? "Test a question with the selected agent. Each run is independent."
-                  : "No agents approved for this device. Ask your server owner for access."}
+                  : catalog?.agents.length
+                    ? "Choose an approved agent to run an experiment."
+                    : "No agents approved for this device. Ask your server owner for access."}
             </p>
           )}
         <div
@@ -205,6 +348,11 @@ export default function Mobile(props: {
           {status === "Run complete" && <Check />}
           {status}
         </div>
+        {!isChat && !running && selection === agent && agent && !w.text && (
+          <p className="hint" role="status">
+            {name} selected. Enter a question or choose a saved task.
+          </p>
+        )}
         {running && w.delta ? (
           <Reply text={w.delta} name={isChat ? "Assistant" : trial?.agent} />
         ) : (
@@ -248,13 +396,17 @@ export default function Mobile(props: {
         className={isChat ? "compose" : "compose experiment-form"}
         onSubmit={(e) => {
           e.preventDefault();
-          if (!running) void w.submit();
+          if (!running) {
+            setSelection("");
+            void w.submit();
+          }
         }}
       >
         <TextField
           multiline
           fullWidth
           maxRows={4}
+          inputRef={question}
           placeholder={isChat ? "Message" : "Experiment question"}
           value={w.text}
           disabled={w.disabled && !running}
@@ -297,7 +449,7 @@ export default function Mobile(props: {
           icon={<ChatOutlined />}
         />
         <BottomNavigationAction
-          disabled={locked}
+          disabled={running || !catalog}
           aria-current={!isChat ? "page" : undefined}
           label="Playground"
           value="playground"

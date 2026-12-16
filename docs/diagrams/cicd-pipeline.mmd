@@ -1,0 +1,31 @@
+%% Target delivery workflow (planned)
+flowchart TD
+    FEATURE["Feature branch"]:::web
+    DEV["Develop"]:::web
+    RC["Versioned release candidate branch"]:::web
+    TEST["Automated tests & independent review"]:::data
+    PR["Pull request to main"]:::web
+    APPROVE["Owner approval & automatic merge"]:::data
+    ACTIONS["GitHub Actions release pipeline"]:::ai
+    IMAGES["Docker artifacts<br/>Frontend & backend images"]:::web
+    APK["Android APK<br/>Build, sign & verify"]:::mobile
+    GHCR["GitHub Container Registry<br/>Verified image digests"]:::web
+    ARTIFACT["Versioned APK artifact<br/>Direct distribution"]:::mobile
+    SSH["Tailscale & restricted SSH"]:::network
+    HOST["Contabo VPS"]:::web
+    COMPOSE["Docker Compose deployment"]:::web
+    HEALTH["Health & version checks"]:::data
+    SUCCESS["Success · Activate release<br/>Record healthy version"]:::mobile
+    FAIL["Failure · Automatic rollback<br/>Restore prior release · Job fails"]:::fail
+    FEATURE --> DEV --> RC --> TEST --> PR --> APPROVE --> ACTIONS
+    ACTIONS --> IMAGES --> GHCR --> SSH --> HOST --> COMPOSE --> HEALTH
+    ACTIONS --> APK --> ARTIFACT
+    HEALTH --> SUCCESS
+    HEALTH --> FAIL
+    classDef web fill:#EFF6FF,stroke:#3B82F6,color:#1E3A8A,stroke-width:2px,rx:12,ry:12
+    classDef data fill:#FFFBEB,stroke:#F59E0B,color:#92400E,stroke-width:2px,rx:12,ry:12
+    classDef ai fill:#F5F3FF,stroke:#8B5CF6,color:#5B21B6,stroke-width:2px,rx:12,ry:12
+    classDef mobile fill:#F0FDF4,stroke:#22C55E,color:#166534,stroke-width:2px,rx:12,ry:12
+    classDef network fill:#F1F5F9,stroke:#64748B,color:#334155,stroke-width:2px,rx:12,ry:12
+    classDef fail fill:#FEF2F2,stroke:#EF4444,color:#991B1B,stroke-width:2px,rx:12,ry:12
+    linkStyle default stroke:#64748B,stroke-width:2px
