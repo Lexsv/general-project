@@ -8,16 +8,20 @@ import { aiConfigurationRoute } from "./shared/ai-configuration-contract.ts";
 import { defineConfig } from "vite";
 
 // Provider routes use a fixed upstream; session metadata stays on the loopback backend.
+const productVersion = readFileSync("VERSION", "utf8").trim();
+if (productVersion !== readFileSync("web/VERSION", "utf8").trim())
+  throw new Error("Web version differs from VERSION");
+
 export default defineConfig({
   root: process.env.VITEST ? "." : "web",
   cacheDir: process.env.VITEST ? ".vite" : "../.vite",
   build: { outDir: "../dist/web", emptyOutDir: true },
-  define: { __WEB_VERSION__: JSON.stringify(readFileSync("web/VERSION", "utf8").trim()) },
+  define: { __WEB_VERSION__: JSON.stringify(productVersion) },
   plugins: [{
     name: "challenge-page-title",
     transformIndexHtml: (html) => ({
       html: html.replace("__CHALLENGE_TITLE__", appConfig.displayTitle),
-      tags: [{ tag: "meta", attrs: { name: "application-name", content: appConfig.name }, injectTo: "head" }, { tag: "meta", attrs: { name: "web-version", content: readFileSync("web/VERSION", "utf8").trim() }, injectTo: "head" }],
+      tags: [{ tag: "meta", attrs: { name: "application-name", content: appConfig.name }, injectTo: "head" }, { tag: "meta", attrs: { name: "web-version", content: productVersion }, injectTo: "head" }],
     }),
   }],
   server: {

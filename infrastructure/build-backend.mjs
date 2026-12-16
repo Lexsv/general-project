@@ -1,6 +1,9 @@
-import { existsSync, cpSync, lstatSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
+import { readFileSync, existsSync, cpSync, lstatSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+
+if (readFileSync("VERSION", "utf8").trim() !== readFileSync("backend/VERSION", "utf8").trim())
+  throw new Error("Backend version differs from VERSION");
 
 // Node runs ESM and strips the shared TypeScript types directly.
 mkdirSync("dist", { recursive: true });
