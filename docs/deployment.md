@@ -25,7 +25,7 @@ The application volume holds SQLite and application files. The pilot enables the
 
 ### Activation and recovery
 
-The operator chooses independent semantic versions, approves image publication and reviews the manifest in a later commit. Its build revision must remain in main history. The [selection file](../releases/current.yml) is currently null. The private pilot does not satisfy the official three-component gate.
+The operator selects one [product version](cd-01.md#product-version), approves image publication and reviews the manifest in a later commit. Its build revision must remain in main history. The [selection file](../releases/current.yml) is currently null. The private pilot does not satisfy the official three-component gate.
 
 The host controller pulls by digest, checks labels, runs Compose without rebuilding, then checks the frontend, health endpoint, component versions and environment. Only a healthy result updates the active record. A failure may leave changed containers running. The last success record alone cannot identify the running binaries.
 
