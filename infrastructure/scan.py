@@ -1,10 +1,12 @@
 """Require scanner coverage independently of the number of vulnerability findings."""
 from collections import Counter
+import hashlib
+import candidate
 import json
 from pathlib import Path
 import sys
 
-from release import COMPONENTS, RECEIPT, inspect_image, require, version, verified_config
+from release import output, COMPONENTS, RECEIPT, inspect_image, require, version, verified_config
 
 
 def check_report(component, report, config, layers):
@@ -45,7 +47,9 @@ def check_report(component, report, config, layers):
 
 
 def main(revision, web, backend):
-    receipt = dict(source=revision, checks="passed", configs={}, layers={})
+    product, code = candidate.versions(revision)
+    receipt = dict(source=revision, release=product, checks="passed", configs={}, layers={},
+                   sourceTree=output("git", "rev-parse", revision + "^{tree}"))
     for name, image in zip(COMPONENTS, (web, backend)):
         number = version(Path(name, "VERSION").read_text().strip())
         local, layers = inspect_image(image, revision, name, number)
@@ -61,6 +65,10 @@ def main(revision, web, backend):
     evidence = json.loads(Path(".release/mobile.json").read_text())
     temporary = evidence["signing"] == "temporary"
     mobile_release.checked(evidence, revision, official=not temporary)
+    require((evidence["artifact"]["version"], evidence["artifact"]["versionCode"]) == (product, code),
+            "Android product mismatch")
+    receipt["unsignedSha256"] = hashlib.sha256(mobile_release.UNSIGNED.read_bytes()).hexdigest()
+    require(evidence["unsignedSha256"] == receipt["unsignedSha256"], "Stale unsigned APK evidence")
     receipt["android"] = evidence
     destination = RECEIPT
     if temporary:

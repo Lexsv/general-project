@@ -16,6 +16,7 @@ clean() {
   }
 }
 clean
+python3 infrastructure/release.py check-version
 project="gp-check-$$-$RANDOM"
 unset COMPOSE_PROFILES QDRANT_API_KEY OLLAMA_BASE_URL DAY18_INSTRUCTION_DETECTOR_MODEL DAY18_INSTRUCTION_DETECTOR_PROVIDER
 export APP_ENV=STAGE APP_PORT=0 COMPOSE_DISABLE_ENV_FILE=1
@@ -38,6 +39,7 @@ export QDRANT_SYNC_TEST_URL="http://$(docker port "$qdrant" 6333/tcp)"
 curl -fsS --retry 20 --retry-delay 1 --retry-all-errors --max-time 3 "$QDRANT_SYNC_TEST_URL/healthz"
 pnpm test:server
 python3 tests/release_test.py
+python3 tests/candidate_test.py
 python3 tests/android_signing_test.py
 for workflow in .github/workflows/*.yml; do
   docker run --rm -i rhysd/actionlint:1.7.12 - < "$workflow"

@@ -1,5 +1,10 @@
 plugins { id("com.android.application") }
 
+val productVersion = rootProject.file("../../VERSION").readText().trim()
+check(productVersion == rootProject.file("../VERSION").readText().trim()) {
+    "Android version differs from VERSION"
+}
+
 android {
     namespace = "io.github.lexsv.generalproject"
     compileSdk = 37
@@ -8,7 +13,7 @@ android {
         applicationId = "io.github.lexsv.generalproject"
         minSdk = 33
         targetSdk = 37
-        versionName = rootProject.file("../VERSION").readText().trim()
+        versionName = productVersion
         versionCode = rootProject.file("../VERSION_CODE").readText().trim().toInt()
     }
     buildTypes { debug { applicationIdSuffix = ".testbed" } }

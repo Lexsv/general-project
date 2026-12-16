@@ -1,7 +1,7 @@
 # Android release signing
 
-The application ID is `io.github.lexsv.generalproject`. Gradle reads `mobile/VERSION` and
-`mobile/VERSION_CODE`. Increase the code for each new distributed binary. This project
+The application ID is `io.github.lexsv.generalproject`. Gradle reads the root `VERSION`, verifies the `mobile/VERSION` mirror and loads
+`mobile/VERSION_CODE`. Follow the [product version procedure](cd-01.md#product-version) before preparing a new release. Both workflow jobs check the tag and code against release history. This project
 uses the checked-in Gradle 9.4.1 wrapper, AGP 9.2.0 with built-in Kotlin, JDK 21,
 the Android 37.0 platform and Build Tools 37.0.0.
 

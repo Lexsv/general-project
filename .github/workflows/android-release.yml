@@ -25,6 +25,7 @@ jobs:
           set -euo pipefail
           [[ "$GITHUB_REF_NAME" =~ ^android-v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           test "$GITHUB_REF_NAME" = "android-v$(cat mobile/VERSION)"
+          python3 infrastructure/release.py check-tag "$GITHUB_REF_NAME"
           git merge-base --is-ancestor HEAD origin/main
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -92,6 +93,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git merge-base --is-ancestor HEAD origin/main
           test "$GITHUB_REF_NAME" = "android-v$(cat mobile/VERSION)"
+          python3 infrastructure/release.py check-tag "$GITHUB_REF_NAME"
           git diff --exit-code --quiet HEAD
           python3 -I infrastructure/mobile_release.py --receive-apk "$RUNNER_TEMP/gp-unsigned" "$EXPECTED_SHA256"
       - name: Sign the completed payload with Android Build Tools
