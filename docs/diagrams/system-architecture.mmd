@@ -1,0 +1,31 @@
+flowchart TD
+    WEB["Web administration<br/>React / TypeScript<br/>Full administration"]:::web
+    ANDROID["Android application<br/>Kotlin / WebView<br/>Chat & Playground"]:::mobile
+    NET["Tailscale private network<br/>Encrypted connectivity · MagicDNS"]:::network
+    subgraph VPS["CONTABO VPS"]
+    SERVE["Tailscale Serve / HTTPS<br/>Private entry point"]:::network
+    subgraph DOCKER["DOCKER COMPOSE"]
+    FRONT["Frontend container<br/>Static web assets · API proxy"]:::web
+    API["Backend API · Node.js container<br/>AI agents · RAG · Tool calling<br/>Authorization · Session management"]:::ai
+    SQL["SQLite<br/>Application data"]:::data
+    VECTOR["Qdrant<br/>Vector storage"]:::data
+    end
+    end
+    OPENAI["OpenAI API<br/>External inference & embeddings"]:::external
+    WEB --> NET
+    ANDROID --> NET
+    NET --> SERVE
+    SERVE --> FRONT
+    FRONT --> API
+    API --> SQL
+    API --> VECTOR
+    API -.-> OPENAI
+    classDef web fill:#EFF6FF,stroke:#3B82F6,color:#1E3A8A,stroke-width:2px,rx:12,ry:12
+    classDef mobile fill:#F0FDF4,stroke:#22C55E,color:#166534,stroke-width:2px,rx:12,ry:12
+    classDef network fill:#F1F5F9,stroke:#64748B,color:#334155,stroke-width:2px,rx:12,ry:12
+    classDef ai fill:#F5F3FF,stroke:#8B5CF6,color:#5B21B6,stroke-width:2px,rx:12,ry:12
+    classDef data fill:#FFFBEB,stroke:#F59E0B,color:#92400E,stroke-width:2px,rx:12,ry:12
+    classDef external fill:#ECFDF5,stroke:#10B981,color:#065F46,stroke-width:2px,rx:12,ry:12
+    style VPS fill:#F8FAFC,stroke:#94A3B8,color:#334155,stroke-width:2px,stroke-dasharray:8 5
+    style DOCKER fill:#F8FAFC,stroke:#60A5FA,color:#1E40AF,stroke-width:2px,stroke-dasharray:8 5
+    linkStyle default stroke:#64748B,stroke-width:2px

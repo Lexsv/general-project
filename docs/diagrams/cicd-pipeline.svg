@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 1432" width="800" height="1432" role="img" aria-labelledby="title description" font-family="Arial, Helvetica, sans-serif">
+  <title id="title">Target delivery pipeline · Planned</title>
+  <desc id="description">The proposed workflow branches into immutable server images and a separate signed APK. Server health determines activation or rollback.</desc>
+  <defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#64748B"/></marker></defs>
+  <rect width="800" height="1432" rx="18" fill="#FFFFFF"/>
+  <text x="400" y="38" text-anchor="middle" fill="#334155" font-size="18" font-weight="700">TARGET DELIVERY WORKFLOW  /  PLANNED</text>
+  <rect id="FEATURE" x="139" y="62" width="522" height="60" rx="15" fill="#EFF6FF" stroke="#3B82F6" stroke-width="2"/>
+  <text x="400" y="100" text-anchor="middle" fill="#1E3A8A" font-size="23" font-weight="700">Feature branch</text>
+  <path d="M400 123v28" stroke="#64748B" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+  <rect id="DEV" x="139" y="153" width="522" height="60" rx="15" fill="#EFF6FF" stroke="#3B82F6" stroke-width="2"/>
+  <text x="400" y="191" text-anchor="middle" fill="#1E3A8A" font-size="23" font-weight="700">Develop</text>
+  <path d="M400 214v28" stroke="#64748B" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+  <rect id="RC" x="139" y="244" width="522" height="60" rx="15" fill="#EFF6FF" stroke="#3B82F6" stroke-width="2"/>
+  <text x="400" y="282" text-anchor="middle" fill="#1E3A8A" font-size="23" font-weight="700">Versioned release candidate branch</text>
+  <path d="M400 305v28" stroke="#64748B" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+  <rect id="TEST" x="139" y="335" width="522" height="60" rx="15" fill="#FFFBEB" stroke="#F59E0B" stroke-width="2"/>
+  <text x="400" y="373" text-anchor="middle" fill="#92400E" font-size="23" font-weight="700">Automated tests &amp; independent review</text>
+  <path d="M400 396v28" stroke="#64748B" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+  <rect id="PR" x="139" y="426" width="522" height="60" rx="15" fill="#EFF6FF" stroke="#3B82F6" stroke-width="2"/>
+  <text x="400" y="464" text-anchor="middle" fill="#1E3A8A" font-size="23" font-weight="700">Pull request to main</text>
+  <path d="M400 487v28" stroke="#64748B" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+  <rect id="APPROVE" x="139" y="517" width="522" height="60" rx="15" fill="#FFFBEB" stroke="#F59E0B" stroke-width="2"/>
+  <text x="400" y="555" text-anchor="middle" fill="#92400E" font-size="23" font-weight="700">Owner approval &amp; automatic merge</text>
+  <path d="M400 578v28" stroke="#64748B" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+  <rect id="ACTIONS" x="139" y="608" width="522" height="60" rx="15" fill="#F5F3FF" stroke="#8B5CF6" stroke-width="2"/>
+  <text x="400" y="646" text-anchor="middle" fill="#5B21B6" font-size="23" font-weight="700">GitHub Actions release pipeline</text>
+  <path d="M400 669V694" stroke="#64748B" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+  <path d="M400 694H205V719" stroke="#64748B" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+  <path d="M400 694H595V719" stroke="#64748B" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+  <rect id="IMAGES" x="24" y="721" width="362" height="84" rx="15" fill="#EFF6FF" stroke="#3B82F6" stroke-width="2"/>
+  <text x="205" y="757" text-anchor="middle" fill="#1E3A8A" font-size="23" font-weight="700">Docker artifacts</text>
+  <text x="205" y="783" text-anchor="middle" fill="#1E3A8A" font-size="19" font-weight="400">Frontend &amp; backend images</text>
+  <rect id="APK" x="414" y="721" width="362" height="84" rx="15" fill="#F0FDF4" stroke="#22C55E" stroke-width="2"/>
+  <text x="595" y="757" text-anchor="middle" fill="#166534" font-size="23" font-weight="700">Android APK</text>
+  <text x="595" y="783" text-anchor="middle" fill="#166534" font-size="19" font-weight="400">Build, sign &amp; verify</text>
+  <path d="M205 806V838" stroke="#64748B" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+  <path d="M595 806V838" stroke="#64748B" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+  <rect id="GHCR" x="24" y="840" width="362" height="84" rx="15" fill="#EFF6FF" stroke="#3B82F6" stroke-width="2"/>
+  <text x="205" y="876" text-anchor="middle" fill="#1E3A8A" font-size="23" font-weight="700">GitHub Container Registry</text>
+  <text x="205" y="902" text-anchor="middle" fill="#1E3A8A" font-size="19" font-weight="400">Verified image digests</text>
+  <rect id="ARTIFACT" x="414" y="840" width="362" height="84" rx="15" fill="#F0FDF4" stroke="#22C55E" stroke-width="2"/>
+  <text x="595" y="876" text-anchor="middle" fill="#166534" font-size="23" font-weight="700">Versioned APK artifact</text>
+  <text x="595" y="902" text-anchor="middle" fill="#166534" font-size="19" font-weight="400">Direct distribution</text>
+  <path d="M205 925V948H400V974" stroke="#64748B" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+  <rect id="SSH" x="186" y="976" width="428" height="60" rx="15" fill="#F1F5F9" stroke="#64748B" stroke-width="2"/>
+  <text x="400" y="1014" text-anchor="middle" fill="#334155" font-size="23" font-weight="700">Tailscale &amp; restricted SSH</text>
+  <path d="M400 1037V1065" stroke="#64748B" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+  <rect id="HOST" x="186" y="1067" width="428" height="60" rx="15" fill="#EFF6FF" stroke="#3B82F6" stroke-width="2"/>
+  <text x="400" y="1105" text-anchor="middle" fill="#1E3A8A" font-size="23" font-weight="700">Contabo VPS</text>
+  <path d="M400 1128V1156" stroke="#64748B" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+  <rect id="COMPOSE" x="186" y="1158" width="428" height="60" rx="15" fill="#EFF6FF" stroke="#3B82F6" stroke-width="2"/>
+  <text x="400" y="1196" text-anchor="middle" fill="#1E3A8A" font-size="23" font-weight="700">Docker Compose deployment</text>
+  <path d="M400 1219V1247" stroke="#64748B" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+  <rect id="HEALTH" x="186" y="1249" width="428" height="60" rx="15" fill="#FFFBEB" stroke="#F59E0B" stroke-width="2"/>
+  <text x="400" y="1287" text-anchor="middle" fill="#92400E" font-size="23" font-weight="700">Health &amp; version checks</text>
+  <path d="M400 1310V1326" stroke="#64748B" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+  <path d="M400 1326H205V1340" stroke="#64748B" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+  <path d="M400 1326H595V1340" stroke="#64748B" stroke-width="2.5" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+  <rect id="SUCCESS" x="24" y="1342" width="362" height="72" rx="15" fill="#F0FDF4" stroke="#22C55E" stroke-width="2"/>
+  <text x="205" y="1372" text-anchor="middle" fill="#166534" font-size="23" font-weight="700">Success · Activate release</text>
+  <text x="205" y="1398" text-anchor="middle" fill="#166534" font-size="19" font-weight="400">Record healthy version</text>
+  <rect id="FAIL" x="414" y="1342" width="362" height="72" rx="15" fill="#FEF2F2" stroke="#EF4444" stroke-width="2"/>
+  <text x="595" y="1372" text-anchor="middle" fill="#991B1B" font-size="23" font-weight="700">Failure · Automatic rollback</text>
+  <text x="595" y="1398" text-anchor="middle" fill="#991B1B" font-size="19" font-weight="400">Restore prior release · Job fails</text>
+</svg>
