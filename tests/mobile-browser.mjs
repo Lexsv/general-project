@@ -1,3 +1,4 @@
+import { verifyLifecycles } from "./mobile-lifecycles.mjs";
 import { verifyInteractions } from "./mobile-interactions.mjs";
 import assert from "node:assert/strict";
 import { readFileSync, mkdirSync } from "node:fs";
@@ -152,6 +153,7 @@ export async function verifyMobile(chromium) {
       "PASS Chat, Playground, reload, reduced viewport, role spoof, desktop Providers",
     );
     await verifyInteractions(browser, url, page, f);
+    await verifyLifecycles(browser, url, f);
   } finally {
     await browser.close();
     proxy.closeAllConnections();

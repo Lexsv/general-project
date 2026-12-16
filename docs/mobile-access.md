@@ -20,13 +20,16 @@ A 256-bit random code expires after five minutes. Atomic consumption checks the 
 | --- | --- | --- | --- |
 | Public web assets, basic health, version and current role | Yes | Yes | Yes |
 | Exchange matching unexpired code | Yes | No | No |
-| Restricted mobile catalog, Chat and Playground | No | Yes | No |
-| Desktop history, profiles, configuration, provider keys, agents, MCP, knowledge management | No | No | Existing desktop policy |
+| Raw desktop conversation records, audit events and tool journals | No | No | Existing desktop policy |
+| Shared conversation catalog, restricted message history and Chat via mobile API | No | Yes, filtered owner history | Use desktop API |
+| Playground trials and saved manual history via mobile API | No | Exact active approval only, projected fields below | Use desktop API |
+| Full experiment workspace, edits, routing records, evaluations and diagnostics | No | No | Existing desktop policy |
+| Profiles, configuration, provider keys, agent management, MCP and knowledge management | No | No | Existing desktop policy |
 | Tool execution, nested agent operations and durable tasks | No | No | Existing confirmations and policy |
 
 The single owner shares workspace conversations across desktop and paired mobile clients. The picker refreshes the catalog when opened. Existing session IDs, profile associations, timestamps and provenance rows are retained. Mobile receives only IDs, titles and invariant-filtered user and assistant text. Blocked desktop submissions and ambiguous legacy blocks remain audit-only on desktop. Mobile blocks remain visible to the paired owner. Desktop tool records, journal entries, profile instructions and configuration are excluded from restricted replay. A concurrent write invalidates the active mobile turn without permanently hiding the conversation. Tools are withheld and unsolicited calls rejected. Mobile Playground is an interactive single-expert trial using the existing request builders and saved transport. Results stay in component memory. Batch management, evaluator configuration, retrieval administration and knowledge Q&A are desktop-only.
 
-The shared SSE writer rechecks the session and conversation or agent approval immediately before writing each protected frame, including queued responses and final results. An additional check every 250 ms during idle periods requests cancellation even when no provider frames arrive. On authorization loss the server aborts the execution signal, drops unsent protected frames and terminates with the existing cancelled event if connected. A mobile Chat commit rechecks authorization inside its SQLite transaction. Already dispatched bytes, committed turns and provider charges cannot be recalled. Chat retains known usage in its existing internal meter ledger. Playground has no durable trial history. No protected usage is sent after revocation.
+The shared SSE writer rechecks the session and conversation or agent approval immediately before writing each protected frame, including queued responses and final results. An additional check every 250 ms during idle periods requests cancellation even when no provider frames arrive. On authorization loss the server aborts the execution signal, drops unsent protected frames and terminates with the existing cancelled event if connected. A mobile Chat commit rechecks authorization inside its SQLite transaction. Already dispatched bytes, committed turns and provider charges cannot be recalled. Chat retains known usage in its existing internal meter ledger. New mobile trials are transient. The separate saved history view projects eligible desktop records. No protected usage is sent after revocation.
 
 Desktop startup loads saved-key availability. Explicit authorized reveal is a separate request. The server resolves saved credentials via the existing Keychain or private file store and applies provider response redaction. No vault configuration, MCP credentials, provider error payload, tool arguments or full experiment workspace are part of mobile DTOs. The development provider proxy strips cookies. Users must still avoid typing secrets into messages, agent names, prompts or titles. Text redaction cannot classify arbitrary confidential content.
 
@@ -41,6 +44,12 @@ node --input-type=module -e "import { chromium } from 'playwright'; import { ver
 ```
 
 Set GP_EVIDENCE to a private output directory for synthetic screenshots. Android UI Automator separately exercises the shell against loopback fixtures. Neither test requires production access.
+
+## Shared Playground history
+
+The database is the workspace boundary. Chat profile IDs and client-supplied user IDs do not grant access. On Android choose an approved agent, then **Saved tasks and history**. The mobile view lists saved manual runs for that exact active approval, newest first. It shows the experiment name, time, saved question, final successful answer when available and a provider/model/output-limit summary. Questions without a matching run, other experts’ results, routing runs, private instructions, reference fields, evaluation records and diagnostics are excluded. Review saved questions and responses for sensitive content before approving an agent.
+
+**Use question** copies a saved question to an empty draft. **Run experiment** explicitly starts a new trial. Selecting an agent or reading history never dispatches inference. Mobile trials remain transient. Administration and saved-run changes stay on desktop.
 
 ## Mobile recovery and accessibility
 

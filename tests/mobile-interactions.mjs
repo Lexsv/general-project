@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 
 // Called by verifyMobile with an isolated backend, Chrome and the built frontend.
 export async function verifyInteractions(browser, url, paired, fixture) {
+  await verifyApprovalRefresh(browser, url);
   const button = (p, name) => p.getByRole("button", { name, exact: true });
   const lane = paired.locator(".lane");
   let stream;
@@ -79,6 +80,9 @@ export async function verifyInteractions(browser, url, paired, fixture) {
   };
   const gate = Promise.withResolvers();
   const delayed = Promise.withResolvers();
+  const pendingHistory = Promise.withResolvers();
+  let holdHistory = false;
+  const dispatched = [];
   await p.route("**/*", async (route) => {
     const req = route.request(),
       path = new URL(req.url()).pathname;
@@ -110,6 +114,23 @@ export async function verifyInteractions(browser, url, paired, fixture) {
           : [],
       });
     if (path === "/api/mobile/playground") {
+      if (req.method() === "GET") {
+        assert.equal(new URL(req.url()).searchParams.get("agentId"), "two");
+        return reply({
+          configuration: { model: "fixture", provider: "test", maxTokens: 128 },
+          items: [
+            {
+              experiment: "Shared",
+              cursor: 1,
+              started: 1,
+              question: "Try",
+              answer: "Historical answer",
+            },
+          ],
+          next: null,
+        });
+      }
+      dispatched.push(req.postDataJSON());
       runs++;
       if (runs === 1) return reply({ answer: "Completed trial" });
       if (runs === 2) {
@@ -118,6 +139,7 @@ export async function verifyInteractions(browser, url, paired, fixture) {
       }
       return route.abort();
     }
+    if (holdHistory && req.method() === "GET") await pendingHistory.promise;
     const id = path.split("/").pop();
     if (req.method() === "GET")
       return failB && id === "B"
@@ -240,13 +262,44 @@ export async function verifyInteractions(browser, url, paired, fixture) {
   }
   await p.getByText("Committed", { exact: true }).waitFor();
   console.log("PASS lost delivery before and after commit, no replay");
-  await b("Playground").click();
-  await pick("Trainer");
+  // Playground must work while an unrelated chat history GET is pending.
+  holdHistory = true;
+  await pick(long);
+  await p.getByText("Loading conversation…").waitFor();
+  await b("Playground").tap();
+  await p.locator(".picker").tap();
+  await p.getByRole("dialog").getByText("Trainer", { exact: true }).tap();
+  await p.getByRole("dialog").waitFor({ state: "hidden" });
+  await b("Select an agent, Trainer").waitFor();
+  assert.equal(runs, 0);
   const prompt = p.getByLabel("Experiment question");
   assert.ok(await b("Run experiment").isDisabled());
-  await prompt.fill("Try");
+  await p.getByText(/Trainer selected/).waitFor();
+  await b("Saved tasks and history").tap();
+  await p.getByText("Historical answer").waitFor();
+  if (process.env.GP_EVIDENCE) {
+    await b("Use question").scrollIntoViewIfNeeded();
+    await p.screenshot({ path: process.env.GP_EVIDENCE + "/shared.png" });
+  }
+  await b("Use question").tap();
+  await p.getByRole("dialog").waitFor({ state: "hidden" });
+  assert.equal(await prompt.inputValue(), "Try");
+  assert.equal(runs, 0);
   await b("Run experiment").click();
   await p.getByText("Run complete").waitFor();
+  assert.equal(await p.getByText(/Trainer selected/).count(), 0);
+  assert.deepEqual(dispatched, [{ question: "Try", agentId: "two" }]);
+  holdHistory = false;
+  pendingHistory.resolve();
+  await b("Chat").tap();
+  await p.getByText("A only", { exact: true }).waitFor();
+  await pick("B");
+  await p.getByText("B only").waitFor();
+  await b("Playground").tap();
+  await b("Select an agent, Trainer").waitFor();
+  console.log(
+    "PASS delayed Chat read, touch selection and single approved dispatch",
+  );
   await prompt.fill("Cancel");
   await b("Run experiment").click();
   await b("Stop").click();
@@ -278,4 +331,134 @@ export async function verifyInteractions(browser, url, paired, fixture) {
   console.log(
     "PASS agent selection, trial, Stop, interruption, session loss, cleared drafts, empty agents",
   );
+}
+
+async function verifyApprovalRefresh(browser, url) {
+  const p = await browser.newPage({ viewport: { width: 390, height: 780 } });
+  p.setDefaultTimeout(8000);
+  const b = (name) => p.getByRole("button", { name, exact: true });
+  const prompt = p.getByLabel("Experiment question");
+  const run = b("Run experiment");
+  const guide = { id: "one", name: "Guide" };
+  const trainer = { id: "two", name: "Trainer" };
+  let agents = [guide, trainer],
+    title = "Initial",
+    runs = 0;
+  const captured = Promise.withResolvers();
+  const stale = Promise.withResolvers();
+  const deleted = Promise.withResolvers();
+  const interrupted = Promise.withResolvers();
+  let holdChat = false;
+  await p.route("**/*", async (route) => {
+    const req = route.request();
+    if (!req.url().startsWith(url + "/")) return route.abort();
+    const path = new URL(req.url()).pathname;
+    if (!path.startsWith("/api/")) return route.continue();
+    const reply = (json) => route.fulfill({ json });
+    if (path === "/api/access") return reply({ role: "MOBILE" });
+    if (path === "/api/mobile") {
+      const snapshot = { agents, chats: [{ id: "A", title }] };
+      if (title === "Delayed") {
+        captured.resolve();
+        await stale.promise;
+        return reply(snapshot).catch(() => {});
+      }
+      return reply(snapshot);
+    }
+    if (path === "/api/mobile/chats/A") {
+      if (!holdChat) return reply({ messages: [] });
+      await deleted.promise;
+      return route.fulfill({ status: 403, json: {} });
+    }
+    if (path === "/api/mobile/playground" && req.method() === "POST") {
+      runs++;
+      if (runs === 2) {
+        assert.equal(req.postDataJSON().agentId, trainer.id);
+        await interrupted.promise;
+        return route.abort();
+      }
+      assert.equal(req.postDataJSON().agentId, guide.id);
+      return reply({ answer: "Guide restricted result" });
+    }
+    return route.abort();
+  });
+  const close = async () => {
+    await b("Close").click();
+    await p.getByRole("dialog").waitFor({ state: "hidden" });
+  };
+  const refresh = async (label) => {
+    title = label;
+    await p.locator(".picker").click();
+    await p.getByRole("dialog").getByText(label, { exact: true }).waitFor();
+    await close();
+  };
+  try {
+    await p.goto(url + "/mobile");
+    await b("Playground").click();
+    await prompt.fill("First trial");
+    await run.click();
+    const answer = p.getByText("Guide restricted result");
+    await answer.waitFor();
+    await prompt.fill("Pending draft");
+    await b("Chat").click();
+    agents = [guide];
+    await refresh("Other agent withdrawn");
+    await b("Playground").click();
+    assert.equal(await prompt.inputValue(), "Pending draft");
+    assert.ok(await answer.isVisible());
+    assert.ok(await run.isEnabled());
+    await b("Select an agent, Guide").click();
+    assert.equal(await p.getByRole("dialog").getByText("Trainer").count(), 0);
+    await close();
+    await b("Chat").click();
+    agents = [trainer];
+    await refresh("Selected agent withdrawn");
+    await b("Playground").click();
+    await prompt.waitFor();
+    assert.equal(await answer.count(), 0);
+    assert.equal(await prompt.inputValue(), "");
+    assert.ok(await run.isDisabled());
+    assert.equal(await b("Saved tasks and history").count(), 0);
+    await p.locator(".picker").click();
+    const dialog = p.getByRole("dialog");
+    assert.equal(await dialog.getByText("Guide").count(), 0);
+    await dialog.getByText("Trainer").click();
+    await dialog.waitFor({ state: "hidden" });
+    await prompt.fill("Trainer draft");
+    assert.ok(await run.isEnabled());
+    // Two live reads: delayed Chat recovery must not overwrite the newer
+    // catalog returned during Playground interruption recovery.
+    holdChat = true;
+    const history = p.waitForRequest(url + "/api/mobile/chats/A");
+    await p.reload();
+    await history;
+    await prompt.fill("Second trial");
+    await run.click();
+    await b("Stop").waitFor();
+    title = "Delayed";
+    deleted.resolve();
+    await captured.promise;
+    title = "Last approval withdrawn";
+    agents = [];
+    interrupted.resolve();
+    await p.getByText(/No agents approved/).waitFor();
+    const late = p.waitForResponse(url + "/api/mobile");
+    stale.resolve();
+    await (await late).finished();
+    await b("Chat").click();
+    await b("Playground").click();
+    await p.getByText(/No agents approved/).waitFor();
+    assert.ok(await run.isDisabled());
+    assert.equal(await prompt.inputValue(), "");
+    assert.equal(runs, 2);
+    assert.ok(await p.locator(".picker").isDisabled());
+    console.log(
+      "PASS approved result and draft retained, withdrawn agent cleared, stale catalog ignored",
+    );
+  } finally {
+    deleted.resolve();
+    interrupted.resolve();
+    stale.resolve();
+    await p.close();
+  }
 }

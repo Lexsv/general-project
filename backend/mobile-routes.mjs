@@ -1,3 +1,4 @@
+import { redactDiagnosticText } from "../shared/normalized-failure.ts";
 import { randomUUID } from "node:crypto";
 import { input, candidates } from "./access.mjs";
 import { providerExecutionEvents } from "./execution-stream.mjs";
@@ -12,6 +13,55 @@ import {
   parseOpenAIResponses,
   parseOpenAIChatCompletions,
 } from "../shared/manager-llm-adapter.ts";
+
+// Only saved questions with a matching historical expert are shared. Current
+// workspace membership or an agent ID alone cannot authorize older content.
+function playgroundPage(db, agent, before) {
+  const exact = JSON.stringify(agent);
+  const safe = (text) => redactDiagnosticText(text, "");
+  const rows = db
+    .prepare(
+      `SELECT r.rowid AS cursor, e.name, r.document
+    FROM experiment_runs r JOIN experiments e ON e.id=r.experiment_id
+    WHERE r.rowid < ? AND json_extract(r.document,'$.busy')=0
+      AND json_type(r.document,'$.snapshot.routing') IS NULL
+      AND EXISTS (SELECT 1 FROM json_each(r.document,'$.snapshot.experts') WHERE value=?)
+      AND EXISTS (SELECT 1 FROM json_each(r.document,'$.results')
+                  WHERE json_extract(value,'$.expert')=?)
+    ORDER BY r.rowid DESC LIMIT 11`,
+    )
+    .iterate(before, exact, exact);
+  const items = [];
+  let next = null;
+  for (const row of rows) {
+    if (items.length === 10) {
+      next = items.at(-1).cursor;
+      break;
+    }
+    const { snapshot, results, started } = JSON.parse(row.document);
+    const result = results.find((r) => JSON.stringify(r.expert) === exact);
+    if (!result || !snapshot.experts.some((e) => JSON.stringify(e) === exact))
+      continue;
+    const last = result.attempts.at(-1);
+    const answer = last?.status === "succeeded" && !last.route ? last.text : "";
+    items.push({
+      cursor: row.cursor,
+      experiment: safe(row.name),
+      started,
+      question: safe(snapshot.question),
+      answer: safe(answer),
+    });
+  }
+  return {
+    configuration: {
+      model: safe(agent.model),
+      provider: safe(agent.provider ?? ""),
+      maxTokens: agent.maxTokens,
+    },
+    items,
+    next,
+  };
+}
 
 // The paired owner shares the desktop workspace across devices.
 // No desktop session, journal, permission, diagnostic or workspace DTO crosses this boundary.
@@ -79,6 +129,17 @@ export function mobileRoutes(
             name: agent.name,
           })),
         });
+      if (path === "/api/mobile/playground") {
+        const params = new URL(req.url, "http://localhost").searchParams;
+        const choice = allowed().find(
+          (c) => c.agent.id === params.get("agentId"),
+        );
+        if (!choice) return denied();
+        const before = Number(params.get("before") ?? Number.MAX_SAFE_INTEGER);
+        if (!Number.isSafeInteger(before) || before < 1)
+          return reply(400, { error: "Invalid history cursor." });
+        return reply(200, playgroundPage(db, choice.agent, before));
+      }
       if (shared()) return reply(200, { messages: messages(chat) });
       return denied();
     }
