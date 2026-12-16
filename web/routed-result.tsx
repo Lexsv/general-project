@@ -1,3 +1,4 @@
+import { beforeDispatch } from "../shared/experiment-contract";
 import {moneyUnits, remainingUsd, unitsToUsd} from "../shared/routing-money";
 import { useState } from "react";
 import {
@@ -48,13 +49,7 @@ export function RoutedResult({
   const { config } = run.snapshot.routing!;
   const attempts = run.results
     .flatMap((r) => r.attempts)
-    .filter(
-      (a) =>
-        ![
-          "cancelled-before-dispatch",
-          "eligibility-changed-before-dispatch",
-        ].includes(a.route?.reason ?? ""),
-    );
+    .filter((a) => !beforeDispatch(a.route?.reason, a.dispatched));
   const final = attempts.at(-1),
     decisions = run.routingResult?.decisions ?? [];
   const label = (a?: Attempt) => a?.actualModel || a?.route?.model || "None";

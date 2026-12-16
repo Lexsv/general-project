@@ -1,0 +1,21 @@
+apiVersion: 1
+datasources:
+  - name: Application monitoring
+    uid: gp-monitoring
+    type: frser-sqlite-datasource
+    access: proxy
+    editable: false
+    isDefault: true
+    jsonData:
+      path: /monitoring/monitoring.sqlite
+      pathOptions: mode=ro
+      attachLimit: 0
+  - name: Runtime metrics
+    uid: gp-prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    editable: false
+    jsonData:
+      httpMethod: POST
+      timeInterval: 15s

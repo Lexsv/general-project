@@ -1,5 +1,5 @@
 import { ollamaAdapter } from "./ollama-adapter.ts";
-import { ollamaRoute, ollamaOptions, ollamaNumericOptions, ollamaEmbeddingDimensions, publicOllamaModels, type OllamaModel } from "./ollama-protocol.ts";
+import { ollamaRoute, ollamaOptions, ollamaNumericOptions, ollamaEmbeddingDimensions, publicOllamaModels, type OllamaModel, type OllamaConnection } from "./ollama-protocol.ts";
 import { activeProviders, isActiveProvider } from "./active-providers.ts";
 import {embeddingModels,isEmbeddingModel} from "./embedding-config.ts";
 import {browserCatalogStorage, loadModelCatalog, ModelCatalog, publicCatalogModels, type CatalogStatus, type CatalogStorage} from './model-catalog-storage.ts';
@@ -48,6 +48,7 @@ export const providerInfo = activeProviders;
 
 export type ProviderAdapter = {
   label?:string;
+  connection?:()=>OllamaConnection|undefined;
   ollamaModel?:(model:string)=>OllamaModel|undefined;
   baseUrl?:()=>string|undefined;
   savedOnly?:boolean;
@@ -303,6 +304,7 @@ export function createProviderRegistry(
     validate: () => "Gemini execution is not available yet.",
     execute: async () => ({ status: "failed", text: "", ms: 0, error: "Gemini execution is not available yet." }),
   });
+  let connection:OllamaConnection|undefined;
   const localCatalog = new ModelCatalog<OllamaModel>({provider:'ollama',endpoint:ollamaRoute,storage,
     normalize:publicOllamaModels,changed:registry.catalogChanged,restoreLastEndpoint:true,
     ...(!options.ollamaDiscover?{resolveEndpoint:async()=>{
@@ -311,10 +313,12 @@ export function createProviderRegistry(
       const data=await response.json();
       const url=new URL(data.baseUrl);
       if(!['http:','https:'].includes(url.protocol)||url.username||url.password||url.search||url.hash||url.pathname!=='/')throw Error('Invalid Ollama origin.');
+      connection=data;
       return url.origin;
     }}:{}),
     discover:async(_refresh,endpoint)=>{
       if(options.ollamaDiscover)return options.ollamaDiscover();
+      if(connection?.enabled===false)return [];
       const response=await fetchCatalog(ollamaRoute+'/models',{headers:{'X-Day18-UI':'ollama'},credentials:'same-origin',redirect:'error'});
       if(!response.ok)throw Error('Ollama discovery failed. Check OLLAMA_BASE_URL and the server.');
       const data=await response.json();
@@ -323,7 +327,7 @@ export function createProviderRegistry(
     }});
   registry.attachCatalog('ollama',localCatalog);
   const localModel=(model:string)=>localCatalog.models?.find(m=>m.id===model);
-  registry.register({id:'ollama',label:providerInfo.ollama.label,
+  registry.register({id:'ollama',get label(){return connection?.name || providerInfo.ollama.label;},connection:()=>connection,
     catalog:()=>(localCatalog.models??[]).map(m=>m.id),ollamaModel:localModel,baseUrl:()=>localCatalog.status.endpoint===ollamaRoute?undefined:localCatalog.status.endpoint,
     onEndpointChanged:()=>localCatalog.setEndpoint(registry.endpointFor('ollama')!),
     discover:localCatalog.discover,

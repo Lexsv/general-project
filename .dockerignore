@@ -5,6 +5,7 @@
 !pnpm-workspace.yaml
 !tsconfig.json
 !vite.config.ts
+!tests/admin-server.d.mts
 !web/
 !web/**
 !shared/

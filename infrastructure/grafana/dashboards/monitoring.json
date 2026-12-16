@@ -1,0 +1,208 @@
+{
+  "uid": "gp-day33",
+  "title": "Application monitoring \u00b7 Last 24 hours",
+  "schemaVersion": 39,
+  "editable": false,
+  "refresh": "1m",
+  "timepicker": {
+    "hidden": true
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Provider requests",
+      "type": "stat",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "gp-monitoring"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "gp-monitoring"
+          },
+          "queryType": "table",
+          "queryText": "SELECT requests FROM metrics",
+          "rawQueryText": "SELECT requests FROM metrics",
+          "timeColumns": []
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Failed requests",
+      "type": "stat",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "gp-monitoring"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "gp-monitoring"
+          },
+          "queryType": "table",
+          "queryText": "SELECT errors FROM metrics",
+          "rawQueryText": "SELECT errors FROM metrics",
+          "timeColumns": []
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "p95 latency (ms)",
+      "type": "stat",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "gp-monitoring"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "gp-monitoring"
+          },
+          "queryType": "table",
+          "queryText": "SELECT p95_ms FROM metrics",
+          "rawQueryText": "SELECT p95_ms FROM metrics",
+          "timeColumns": []
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Tool calls",
+      "type": "stat",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "gp-monitoring"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 5
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "gp-monitoring"
+          },
+          "queryType": "table",
+          "queryText": "SELECT tool_calls FROM metrics",
+          "rawQueryText": "SELECT tool_calls FROM metrics",
+          "timeColumns": []
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Last update (UTC) and sample coverage",
+      "type": "table",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "gp-monitoring"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "gp-monitoring"
+          },
+          "queryType": "table",
+          "queryText": "SELECT datetime(as_of/1000,'unixepoch') AS updated, CASE WHEN partial THEN 'Partial' ELSE 'Complete' END AS coverage, retries,local,cloud,average_ms FROM metrics",
+          "rawQueryText": "SELECT datetime(as_of/1000,'unixepoch') AS updated, CASE WHEN partial THEN 'Partial' ELSE 'Complete' END AS coverage, retries,local,cloud,average_ms FROM metrics",
+          "timeColumns": []
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Tokens and recorded cost",
+      "type": "table",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "gp-monitoring"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "gp-monitoring"
+          },
+          "queryType": "table",
+          "queryText": "SELECT input_tokens,output_tokens,reported_usd,estimated_usd FROM metrics",
+          "rawQueryText": "SELECT input_tokens,output_tokens,reported_usd,estimated_usd FROM metrics",
+          "timeColumns": []
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Recent events (UTC)",
+      "type": "table",
+      "datasource": {
+        "type": "frser-sqlite-datasource",
+        "uid": "gp-monitoring"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 13,
+        "w": 24,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "frser-sqlite-datasource",
+            "uid": "gp-monitoring"
+          },
+          "queryType": "table",
+          "queryText": "SELECT datetime(time_ms/1000,'unixepoch') AS timestamp,level,component,message,reference FROM events ORDER BY time_ms DESC LIMIT 100",
+          "rawQueryText": "SELECT datetime(time_ms/1000,'unixepoch') AS timestamp,level,component,message,reference FROM events ORDER BY time_ms DESC LIMIT 100",
+          "timeColumns": []
+        }
+      ]
+    }
+  ]
+}

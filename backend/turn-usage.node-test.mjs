@@ -48,7 +48,8 @@ test('F5: a non-2xx provider response retains reported usage without arbitrary d
 test('F5: retry attempts retain separate receipts and deduplicate the final provider call',async()=>{
  const {ExecutionService}=await import('./execution-service.mjs');
  const service=Object.create(ExecutionService.prototype);
- service.model=async(_ctx,_provider,invoke)=>{try{return await invoke();}catch{return invoke();}};
+ const firstAttemptId=randomUUID();
+ service.model=async(_ctx,_provider,invoke)=>{try{return await invoke(undefined,undefined,{attemptId:firstAttemptId});}catch{return invoke(undefined,undefined,{attemptId:randomUUID()});}};
  const initial={...meter(),model:'kimi-k3',status:'running'};
  delete initial.actualInputTokens;delete initial.actualOutputTokens;delete initial.actualTotalTokens;delete initial.providerRequestCost;
  const ctx={usageMeters:new Map([[initial.id,initial]])};
@@ -60,6 +61,8 @@ test('F5: retry attempts retain separate receipts and deduplicate the final prov
  assert.equal(response.status,200);
  assert.equal(ctx.usageMeters.size,2);
  const values=[...ctx.usageMeters.values()].map(m=>usageEvent(m,'session','run').payload);
+ assert.equal(values.find(m=>m.priorAttemptId===firstAttemptId)?.httpStatus,429);
+ assert.equal(values.find(m=>m.id===initial.id)?.httpStatus,200);
  const totals=stats([...values,values.find(m=>m.id===initial.id)]);
  assert.equal(totals.total.knownTokens,100);
  assert.equal(totals.summary.usd,0.004);

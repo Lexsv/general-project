@@ -1,3 +1,4 @@
+import { OllamaConnectionDialog } from "./ollama-connection";
 import { catalogStatusText } from "../shared/model-catalog-storage";
 import { providerSupportsPricing } from "../shared/active-providers";
 import SpeedOutlined from "@mui/icons-material/SpeedOutlined";
@@ -92,7 +93,8 @@ export function Providers({ model, openAISettings: _oldOpenAISettings, openCodeS
   const credentialStates = useSyncExternalStore(credentials.subscribe, credentials.getSnapshot, credentials.getSnapshot);
   const builtins = registry.executionOptions(id=>!!credentialStates[id as SavedProvider]?.saved)
     .map(p=>({id:p.id as BuiltinId,name:p.label,endpoint:registry.originalEndpointFor(p.id)??"",subtitle:p.id==="opencode-console"?"Pay as you go":""}));
-  const localStatus=catalogStatusText(registry.catalogStatus('ollama'));
+  const local=registry.get("ollama")?.connection?.();
+  const localStatus=local?.enabled===false ? "Disabled" : local?.authentication==="bearer" ? "Local inference · HTTPS proxy" : "Local inference · no API key";
   const localBusy=registry.catalogStatus('ollama').state==='refreshing';
   const refreshLocal=()=>refreshModels('ollama');
   const [forgetError, setForgetError] = useState("");
@@ -234,14 +236,14 @@ export function Providers({ model, openAISettings: _oldOpenAISettings, openCodeS
     setForgetting(true); setForgetError(''); setConfirmForgetAll(false); setConfirmDelete(false);
     try {
       const failed = await credentials.forgetAll();
-      if (failed.length) setForgetError(`Could not remove saved keys for: ${failed.join(', ')}. Temporary credentials were cleared. Retry Forget all keys.`);
+      if (failed.length) setForgetError(`Could not remove saved keys for: ${failed.join(', ')}. Temporary credentials were cleared. Retry Forget all cloud keys.`);
     } finally { setForgetting(false); }
   };
   const selectedBuiltin = builtins.find((provider) => provider.id === selectedId);
   const selectedCustom = providers.find((provider) => provider.id === selectedId);
   const selectedModel = selectedCustom
     ? selectedCustom.models[0]?.id ?? ""
-    : selectedId === "openai" ? model : savedModels[selectedId] ?? "";
+    : selectedId === "openai" ? model : selectedId === "ollama" ? local?.model ?? "" : savedModels[selectedId] ?? "";
   const modelIds = selectedBuiltin ? (selectedId === "openai" ? [...new Set([...(registry.get("openai")?.catalog()??[]),...(registry.get("openai")?.embeddingCatalog?.()??[])])] : selectedId === "ollama" ? [...(registry.get(selectedId)?.catalog()??[])] : registry.modelOptionsFor(selectedId)) : selectedCustom?.models.map((entry) => entry.id) ?? [];
   const visibleModelIds = [...new Set(selectedId === "ollama" ? modelIds : modelIds.filter(id => registry.modelKinds(selectedId, id).length))];
   const openSelected = (requestedModel?: string) => {
@@ -259,7 +261,7 @@ export function Providers({ model, openAISettings: _oldOpenAISettings, openCodeS
   const draftCredential = draft?.key.trim()
     ? candidateCheck ?? uncheckedCredential
     : providerStatus(draft?.id ?? "");
-  const configuredUrl = registry.endpointFor(selectedId) ?? connection?.endpoint ?? "";
+  const configuredUrl = (selectedId === "ollama" ? local?.baseUrl : undefined) ?? registry.endpointFor(selectedId) ?? connection?.endpoint ?? "";
   const refreshId = selectedId as SavedProvider;
   const refreshBusy = registry.catalogStatus(selectedId).state === "refreshing" || selectedCredential.verification === "checking";
   const endpoint = isConsole
@@ -290,11 +292,12 @@ export function Providers({ model, openAISettings: _oldOpenAISettings, openCodeS
           {builtins.map((provider) => (
             <ListItemButton key={provider.id} selected={selectedId === provider.id} onClick={() => { setSelectedId(provider.id); setView("models"); }} sx={{ borderRadius: 1.5, mb: 0.5 }}>
               <ListItemIcon sx={{ minWidth: 34 }}><StorageOutlined color="primary" fontSize="small" /></ListItemIcon>
-              <ListItemText primary={provider.name} slotProps={{ secondary: { component: "span", sx: { display: "block", mt: 0.5 } } }} secondary={provider.id === "ollama" ? "Local inference · no API key" : <CredentialIndicator plain provider={provider.name} showProvider={false} status={providerStatus(provider.id)} />} sx={{ overflowWrap: "anywhere" }} />
+              <ListItemText primary={provider.name} slotProps={{ secondary: { component: "span", sx: { display: "block", mt: 0.5 } } }} secondary={provider.id === "ollama" ? localStatus : <CredentialIndicator plain provider={provider.name} showProvider={false} status={providerStatus(provider.id)} />} sx={{ overflowWrap: "anywhere" }} />
             </ListItemButton>
           ))}
         </List>
-        <Button color="error" disabled={forgetting} onClick={() => setConfirmForgetAll(true)}>Forget all keys</Button>
+        {local?.revision===0 && <Button onClick={()=>{setSelectedId("ollama");openBuiltin("ollama");}}>Add Ollama connection</Button>}
+        <Button color="error" disabled={forgetting} onClick={() => setConfirmForgetAll(true)}>Forget all cloud keys</Button>
       </Paper>
       <Stack spacing={2} sx={{ minWidth: 0 }}>
         {forgetError && <Alert severity="error">{forgetError}</Alert>}
@@ -303,10 +306,10 @@ export function Providers({ model, openAISettings: _oldOpenAISettings, openCodeS
             <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
               <Stack direction="row" alignItems="baseline" gap={1.5} flexWrap="wrap">
                 <Typography variant="h5" component="h3" sx={{overflowWrap:"anywhere"}}>{connection.name}</Typography>
-                {selectedId === "ollama" ? <Typography variant="body2">Local inference · no API key</Typography> : <CredentialIndicator plain provider={connection.name} showProvider={false} status={selectedCredential} />}
+                {selectedId === "ollama" ? <Typography variant="body2">{localStatus}</Typography> : <CredentialIndicator plain provider={connection.name} showProvider={false} status={selectedCredential} />}
               </Stack>
               <Stack direction="row" spacing={0.5}>
-                {selectedId === "ollama" && <IconButton disabled={localBusy} aria-label="Refresh Ollama models" onClick={()=>void refreshLocal()}><Refresh/></IconButton>}
+                {selectedId === "ollama" && <IconButton disabled={localBusy || local?.enabled===false} aria-label="Refresh Ollama models" onClick={()=>void refreshLocal()}><Refresh/></IconButton>}
                 {savedProviders.includes(refreshId) && <Tooltip title={selectedCredential.saved ? "Refresh model catalog (no inference)" : "Save an API key to refresh models"}>
                   <span><IconButton size="small" aria-label={`Refresh ${connection.name} models`}
                     aria-busy={refreshBusy}
@@ -328,8 +331,10 @@ export function Providers({ model, openAISettings: _oldOpenAISettings, openCodeS
                   <Typography component="dd" variant="body2" sx={{m:0,overflowWrap:"anywhere"}}>{value}</Typography>
                 </Box>)}
             </Stack>
+            {selectedId === "ollama" && local?.enabled===false ? <Typography variant="body2" role="status">Ollama is disabled. Edit settings to enable this connection.</Typography> : <>
             <Typography variant="body2" role="status">{catalogStatusText(registry.catalogStatus(selectedId))}</Typography>
             <Typography variant="caption" color="text.secondary">Last successful refresh: {registry.catalogStatus(selectedId).lastSuccess === undefined ? 'Never' : new Date(registry.catalogStatus(selectedId).lastSuccess!).toISOString()}</Typography>
+            </>}
             {isConsole && <Typography variant="caption" color="text.secondary">The public catalog does not verify account authentication or inference access.</Typography>}
             <Box sx={{alignSelf:"flex-start",maxWidth:"100%"}}>
             <WorkspaceTabs value={view} onChange={(_, next: ModelView | "settings") => setView(next)} aria-label="Provider details">
@@ -356,10 +361,13 @@ export function Providers({ model, openAISettings: _oldOpenAISettings, openCodeS
         </Paper>}
       </Stack>
     </Box>
-    {draft?.id === 'ollama' && <Dialog open onClose={close} fullWidth><DialogTitle>Ollama</DialogTitle><DialogContent><Stack spacing={2} sx={{pt:1}}><Typography>No API key required. Configure OLLAMA_BASE_URL on the backend and restart it to change the server.</Typography><TextField label="Base URL" value={registry.get('ollama')?.baseUrl?.()??'Configured on backend'} slotProps={{input:{readOnly:true}}}/><Typography>{localStatus}</Typography><Button disabled={localBusy} onClick={()=>void refreshLocal()}>Refresh installed models</Button></Stack></DialogContent><DialogActions><Button onClick={close}>Close</Button></DialogActions></Dialog>}
+    {draft?.id === "ollama" && <OllamaConnectionDialog requestedModel={draft.model} close={close} saved={async()=>{
+      registry.get("ollama")?.onEndpointChanged?.();
+      await refreshLocal();
+    }}/>}
     {draft && draft.id !== 'ollama' && <ProviderConfigurationDialog key={draft.id} registry={registry} draft={draft} onChange={changeDraft} onClose={close} onSave={() => save()} hasSavedKey={!!credentialStates[draft.id as SavedProvider]?.saved} status={draft.builtin && !["openai", "opencode-console"].includes(draft.id) && configuredEndpoint(draft.id, draft.endpoint) !== registry.endpointFor(draft.id) ? "Save the endpoint before verification or discovery." : status} onDelete={draft.builtin || providers.some((p) => p.id === draft.id) ? () => setConfirmDelete(true) : undefined} isVerifying={isVerifying} credentialStatus={draftCredential} onVerify={draft.builtin && draft.id !== "gemini" && !forgetting && registry.catalogStatus(draft.id).state !== 'refreshing' ? requestVerify : undefined} onDiscover={(draft.id === "opencode-console") && configuredEndpoint(draft.id, draft.endpoint) === registry.endpointFor(draft.id) ? () => void discover() : undefined} />}
     <Dialog open={confirmEndpoint} onClose={() => setConfirmEndpoint(false)}><DialogTitle>Confirm custom endpoint</DialogTitle><DialogContent><Typography>Requests for {draft?.name} will send its API credential to {draft?.endpoint}. Confirm only if you trust this destination.</Typography></DialogContent><DialogActions><Button onClick={() => setConfirmEndpoint(false)}>Cancel</Button><Button onClick={() => save(true)}>Confirm endpoint</Button></DialogActions></Dialog>
     <Dialog open={confirmDelete} onClose={() => { if (!forgetting) setConfirmDelete(false); }}><DialogTitle>Forget key?</DialogTitle><DialogContent><Typography>This clears the saved key and temporary credential. Provider settings and all conversation history are preserved.</Typography>{forgetError && <Alert severity="error">{forgetError}</Alert>}</DialogContent><DialogActions><Button disabled={forgetting} onClick={() => setConfirmDelete(false)}>Cancel</Button><Button disabled={forgetting} color="error" onClick={() => void remove()}>Forget key</Button></DialogActions></Dialog>
-    <Dialog open={confirmForgetAll} onClose={() => setConfirmForgetAll(false)}><DialogTitle>Forget all keys?</DialogTitle><DialogContent><Typography>Clear all saved provider keys and temporary credentials? Provider settings, sessions, messages, and Timeline entries will be preserved.</Typography></DialogContent><DialogActions><Button onClick={() => setConfirmForgetAll(false)}>Cancel</Button><Button color="error" onClick={() => void forgetAll()}>Forget all keys</Button></DialogActions></Dialog>
+    <Dialog open={confirmForgetAll} onClose={() => setConfirmForgetAll(false)}><DialogTitle>Forget all cloud keys?</DialogTitle><DialogContent><Typography>Clear saved cloud API keys and temporary credentials? Manage any separate Ollama proxy credential in Ollama settings. Provider settings, sessions, messages, and Timeline entries will be preserved.</Typography></DialogContent><DialogActions><Button onClick={() => setConfirmForgetAll(false)}>Cancel</Button><Button color="error" onClick={() => void forgetAll()}>Forget all cloud keys</Button></DialogActions></Dialog>
   </Stack>;
 }

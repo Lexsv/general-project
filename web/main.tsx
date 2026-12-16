@@ -1,3 +1,5 @@
+import MonitorHeartOutlined from "@mui/icons-material/MonitorHeartOutlined";
+import { MonitoringPage } from "./monitoring-page";
 import { ReportsPage } from "./reports-page";
 import {useExecutionProgress} from "./execution-progress";
 import type { PendingRetry } from "./result-progress";
@@ -120,6 +122,7 @@ const navigation = [
   { id: "scheduler", label: "Scheduler", icon: AccessTimeOutlined },
   { id: "settings", label: "Providers", icon: StorageOutlined },
   { id: "ai-configuration", label: "AI Configuration", icon: AccountTreeOutlined },
+  { id: "monitoring", label: "Monitoring", icon: MonitorHeartOutlined },
   { id: "reports", label: "Reports", icon: AssessmentOutlined },
 ] as const;
 
@@ -586,6 +589,9 @@ export function App({
       <CssBaseline />
       <WorkspaceShell pages={navigation} selected={tab} onSelect={navigate}
         providerProblem={Object.values(credentialStates).some(configuredProviderProblem)}>
+        <Box role="tabpanel" id="panel-monitoring" aria-labelledby="tab-monitoring" hidden={tab !== "monitoring"}>
+          {tab === "monitoring" && <MonitoringPage />}
+        </Box>
         <Box role="tabpanel" id="panel-reports" aria-labelledby="tab-reports" hidden={tab !== "reports"}>
           {tab === "reports" && <ReportsPage />}
         </Box>

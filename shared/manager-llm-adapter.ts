@@ -1,3 +1,4 @@
+import { nativeReceipt, proxyResponseFailure } from "./normalized-failure.ts";
 import type {ProviderStreaming} from "./execution-events.ts";
 import { modelParameterDefinitions, modelParameterRowsProblem } from "./model-parameters.ts";
 import { cloudGenerationFields, generationParameterPayload, type ApiParameter } from "./api-parameters.ts";
@@ -460,12 +461,13 @@ export function createManagerLlmAdapter(input: {
     if (proposal && (estimate.estimatedInputTokens ?? Infinity) > (managerContextBudget(input).inputBudget ?? 0)) throw Error("Insufficient budget for the memory proposal schema.");
     const initial = { ...await beginMeter(input.providerId, input.model, meteredBody, pricingEndpoint, prices), requestKind, sentInputTokens: estimate.estimatedInputTokens };
     await onMeter?.(initial);
+    let httpStatus: number | undefined, category: string | undefined;
     const record = async (data: unknown, status: RequestMeter['status']) => {
       const meter = finishMeter(initial, data, pricingEndpoint,prices);
       if (input.apiKey && meter.actualModel?.includes(input.apiKey)) {
         delete meter.actualModel; delete meter.actualPricing; delete meter.estimatedRequestCost;
       }
-      await onMeter?.({...meter, status});
+      await onMeter?.({...meter, status, ...(httpStatus !== undefined && {httpStatus}), ...(category && {category})});
     };
     let data: unknown;
     try {
@@ -474,8 +476,11 @@ export function createManagerLlmAdapter(input: {
         // or user-defined declarations stay behind the final disclosure checks.
         input.stream && {...input.stream,text:input.stream.text && provisionalText && !proposal &&
           tools.every(tool=>tool.kind === "built-in") && !messages.some(message => message.role === "tool" || message.toolCalls?.length)});
+      httpStatus = response.status;
       if (!response.ok) {
         data = await response.json().catch(() => null);
+        if (input.providerId === "ollama") ({httpStatus,category}=nativeReceipt(data));
+        else if (input.transport || input.useSavedKey) httpStatus = proxyResponseFailure(response.status, data).httpStatus;
         throw new ManagerProviderError(providerError(response.status, data));
       }
       data = await response.json();

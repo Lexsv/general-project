@@ -54,7 +54,7 @@ export function createOllamaProvider({
       method: body === undefined ? "GET" : "POST",
       headers: { "Content-Type": "application/json" },
       redirect: "error",
-      signal: signal ?? AbortSignal.timeout(timeoutMs),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : AbortSignal.timeout(timeoutMs),
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const response = stream ? await collectProviderStream(upstream,"ollama",stream,signal) : upstream;
@@ -63,7 +63,9 @@ export function createOllamaProvider({
     try {
       data = await response.json();
     } catch {
-      throw new OllamaValidationError("Ollama returned an invalid response.");
+      const error = new OllamaValidationError("Ollama returned an invalid response.");
+      error.upstreamStatus = response.status;
+      throw error;
     }
     diagnostics?.response(executionSnapshot({provider:"ollama", model:body?.model, status:response.status, representation:"json", body:data}));
     if (!response.ok || data?.error) {
@@ -72,6 +74,7 @@ export function createOllamaProvider({
           ? "The selected Ollama model is unavailable. Refresh models; no alternative model was used."
           : `Ollama request failed (HTTP ${response.status}).`,
       );
+      error.upstreamStatus = response.status;
       error.status = response.status === 404 ? 404 : 502;
       const usage = ollamaUsage(data);
       error.receipt = {
@@ -137,10 +140,11 @@ export function createOllamaProvider({
     if (!item) throw new OllamaValidationError("The selected Ollama embedding model is not installed. Refresh models.");
     return withEmbeddingDimensions(metadata, item.digest);
   }
-  async function discover() {
+  async function discover(probeEmbeddings = true) {
     const models = [];
     for (const item of await installedModels()) {
       const metadata = await describe(item.name);
+      if (!probeEmbeddings) { models.push(metadata); continue; }
       try { models.push(await withEmbeddingDimensions(metadata, item.digest)); }
       catch (error) {
         // One unavailable embedding model must not hide the rest of the catalog.
@@ -186,7 +190,7 @@ export function createOllamaProvider({
       if (!isCurrent() || signal?.aborted)
         return {
           status: 409,
-          body: { error: "Ollama request cancelled or superseded." },
+          body: { error: "Ollama request cancelled or superseded.", upstreamStatus:null, nativeFailure:"cancelled" },
         };
       const options = value.options ?? {};
       if (Object.hasOwn(options, "max_output_tokens"))
@@ -265,6 +269,10 @@ export function createOllamaProvider({
                 : 503),
         body: {
           error: message,
+          // Preserve the proxy status for retry policy. Only this field describes the upstream.
+          upstreamStatus: Number.isInteger(error.upstreamStatus) && error.upstreamStatus >= 100 && error.upstreamStatus <= 599 ? error.upstreamStatus : null,
+          ...(error.upstreamStatus >= 400 ? {} : {nativeFailure: timeout ? "timeout" : cancelled ? "cancelled" :
+            error instanceof OllamaValidationError ? "protocol" : "transport"}),
           ...(error.receipt ?? {}),
           ...(timeout
             ? {

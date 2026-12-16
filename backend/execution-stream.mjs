@@ -150,6 +150,9 @@ export function plainFailureReceipt(provider, result) {
   const service_tier = ["default","auto","standard"].includes(body?.service_tier) ? body.service_tier :
     body?.service_tier == null ? undefined : "unknown";
   return {usage,model,service_tier,prompt_eval_count:native?.input,eval_count:native?.output,
+    ...(native && Object.hasOwn(body ?? {}, "upstreamStatus") && {
+      upstreamStatus:body.upstreamStatus,nativeFailure:body.nativeFailure,
+    }),
     ...(body?.failure?.category === "timeout" && {failure:{category:"timeout",timeoutMs:body.failure.timeoutMs}}),
   };
 }

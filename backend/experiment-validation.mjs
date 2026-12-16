@@ -207,6 +207,7 @@ function attempt(v, evaluation = false) {
     "executionParameters",
     "evidence",
     "startedAt",
+    "dispatched",
     "actualModel",
     "route",
     "timing",
@@ -223,6 +224,7 @@ function attempt(v, evaluation = false) {
   ]);
   id(v.id);
   if (v.startedAt !== undefined) number(v.startedAt);
+  if (v.dispatched !== undefined && typeof v.dispatched !== "boolean") invalid();
   if (v.evidence !== undefined) {
     object(v.evidence, ["request", "response"]);
     for (const key of Object.keys(v.evidence)) v.evidence[key] = capturedEvidence(v.evidence[key]);
@@ -287,12 +289,15 @@ function attempt(v, evaluation = false) {
       "category",
       "summary",
       "httpStatus",
+      "proxyStatus",
       "providerMessage",
       "retryAfter",
       "timeoutMs",
     ]);
     for (const [k, x] of Object.entries(v.failure)) {
-      if (k === "httpStatus" || k === "timeoutMs") {
+      if (k === "proxyStatus") {
+        if (!Number.isInteger(x) || x < 400 || x > 599) invalid();
+      } else if (k === "httpStatus" || k === "timeoutMs") {
         number(x);
         if (k === "timeoutMs" && x <= 0) invalid();
       } else {

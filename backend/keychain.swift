@@ -19,7 +19,8 @@ let isMcp = provider.range(of: #"^mcp-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
 let definitionURL = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../shared/active-providers.json")
 guard let definitions = try? Data(contentsOf: definitionURL),
       let providers = try? JSONSerialization.jsonObject(with: definitions) as? [String: Any] else { finish(["ok": false]) }
-guard isMcp || providers[provider] != nil else { finish(["ok": false]) }
+let isOllamaProxy = provider.range(of: #"^ollama-[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$"#, options: .regularExpression) != nil
+guard isMcp || isOllamaProxy || providers[provider] != nil else { finish(["ok": false]) }
 let namespace = ProcessInfo.processInfo.environment["DAY18_KEYCHAIN_NAMESPACE"] ?? "local.\(NSUserName()).general-project.\(application)"
 let service = namespace + (isMcp ? ".mcp-credentials.v1" : ".provider-credentials.v1")
 let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,

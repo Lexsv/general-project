@@ -405,8 +405,13 @@ export function AiConfigurationPage({
                   if (
                     isActiveProvider(providerId) &&
                     providerId !== pair.providerId
-                  )
-                    update(selected, { providerId, modelId: "" });
+                  ) {
+                    const preferred = registry.get(providerId)?.connection?.()?.model;
+                    update(selected, {
+                      providerId,
+                      modelId: preferred && modelOptions(registry, selected, providerId).includes(preferred) ? preferred : "",
+                    });
+                  }
                 }}
               >
                 {providerOptions.map((option) => (

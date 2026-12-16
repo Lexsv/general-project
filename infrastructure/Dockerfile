@@ -35,7 +35,7 @@ COPY --from=dependencies /app/node_modules ./node_modules
 COPY --from=build /app/dist/api/ ./
 COPY package.json ./
 COPY infrastructure/backend.mjs ./infrastructure/backend.mjs
-RUN mkdir -p data && chown node:node data
+RUN mkdir -p data monitoring && chown node:node data monitoring
 USER node
 VOLUME /app/data
 CMD ["node", "infrastructure/backend.mjs"]

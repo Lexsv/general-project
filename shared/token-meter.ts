@@ -12,6 +12,7 @@ export type RequestMeter = {
   compacted?: boolean;
   library: 'js-tiktoken'; startedAt: number; endedAt?: number;
   status: 'running' | 'completed' | 'failed' | 'incomplete';
+  httpStatus?: number; category?: string;
   encoding?: 'o200k_base' | 'cl100k_base'; estimatedInputTokens?: number;
   actualInputTokens?: number; actualOutputTokens?: number; actualTotalTokens?: number; cachedInputTokens?: number; cacheWriteTokens?: number; longCacheWriteTokens?: number;
   timing?: ProviderTiming;

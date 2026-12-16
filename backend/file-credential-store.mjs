@@ -10,7 +10,7 @@ const providers = new Set(credentialProviderIds);
 export class FileCredentialStore {
   constructor(directory) { this.directory = directory; }
   async path(provider) {
-    if (!providers.has(provider) && !/^mcp-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(provider)) throw new Error('Unsupported provider.');
+    if (!providers.has(provider) && !/^(?:mcp|ollama)-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(provider)) throw new Error('Unsupported provider.');
     await mkdir(this.directory, { recursive: true, mode: 0o700 });
     await chmod(this.directory, 0o700);
     return join(this.directory, provider);

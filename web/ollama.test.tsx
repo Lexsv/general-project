@@ -393,3 +393,33 @@ it.each([
     else expect(r.failure?.category).not.toBe("timeout");
   },
 );
+it("separates native failure attribution from proxy fallback decisions", async () => {
+  const { routingOutcome } = await import("../shared/experiment-routing");
+  for (const [proxyStatus, upstreamStatus, nativeFailure, category, reason] of [
+    [502,429,undefined,"rate_limit","recoverable"],
+    [502,401,undefined,"authentication","recoverable"],
+    [503,null,"transport","transport","recoverable"],
+    [422,200,"protocol","malformed_response","ambiguous"],
+    [409,null,"cancelled","cancelled","ambiguous"],
+  ] as const) {
+    const adapter = ollamaAdapter(() => model, async () =>
+      Response.json({upstreamStatus,nativeFailure}, {status:proxyStatus}));
+    const outcome = await adapter("", {settings,instructions:"",input:"Test"});
+    expect(outcome.failure?.category).toBe(category);
+    expect(outcome.failure?.httpStatus).toBe(upstreamStatus ?? undefined);
+    expect(routingOutcome({id:"fixture",...outcome},false,false)).toMatchObject({reason});
+  }
+});
+
+it("marks rejected configurations before contacting the provider", async () => {
+  const { Engine, createRun } = await import("./engine");
+  const r = await registry();
+  const execute = vi.fn();
+  r.get("ollama")!.execute = execute;
+  const expert = {...settings,id:"e",name:"Test",description:"Fixture",rolePrompt:"Answer briefly"};
+  const run = createRun("Test", "", [expert],model.id,"ollama",r,settings,"current-v1");
+  r.get("ollama")!.onEndpointChanged?.();
+  await new Engine(() => {}, r).execute(run, () => "");
+  expect(execute).not.toHaveBeenCalled();
+  expect(run.results[0].attempts[0]).toMatchObject({status:"failed",dispatched:false});
+});

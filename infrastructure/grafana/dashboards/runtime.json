@@ -1,0 +1,436 @@
+{
+  "uid": "gp-runtime",
+  "title": "Runtime and application history",
+  "schemaVersion": 39,
+  "editable": false,
+  "refresh": "30s",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "timezone": "utc",
+  "templating": {
+    "list": [
+      {
+        "name": "service",
+        "label": "Service",
+        "type": "custom",
+        "query": "backend",
+        "current": {
+          "text": "backend",
+          "value": "backend"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "backend",
+            "value": "backend"
+          }
+        ]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Linux kernel resources \u00b7 VM on Docker Desktop",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gp-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gp-prometheus"
+          },
+          "legendFormat": "busy CPU",
+          "expr": "1 - rate(gp_kernel_idle_ticks_total{job=\"day33\",service=\"$service\"}[1m]) / rate(gp_kernel_cpu_ticks_total{job=\"day33\",service=\"$service\"}[1m])"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gp-prometheus"
+          },
+          "legendFormat": "used memory",
+          "expr": "gp_kernel_memory_used_ratio{job=\"day33\",service=\"$service\"}"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Backend cgroup CPU",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gp-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "cores"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gp-prometheus"
+          },
+          "legendFormat": "cores",
+          "expr": "rate(gp_cpu_seconds_total{job=\"day33\",service=\"$service\"}[1m])"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Backend cgroup memory",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gp-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gp-prometheus"
+          },
+          "legendFormat": "used",
+          "expr": "gp_memory_bytes{job=\"day33\",service=\"$service\"}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gp-prometheus"
+          },
+          "legendFormat": "limit",
+          "expr": "gp_memory_limit_bytes{job=\"day33\",service=\"$service\"}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Service availability",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gp-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gp-prometheus"
+          },
+          "legendFormat": "ready",
+          "expr": "gp_backend_ready{job=\"day33\",service=\"$service\"}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gp-prometheus"
+          },
+          "legendFormat": "scrape",
+          "expr": "up{job=\"day33\",service=\"$service\"}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Process restarts and cgroup OOM evidence \u00b7 5 min",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gp-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gp-prometheus"
+          },
+          "legendFormat": "start changes",
+          "expr": "changes(gp_process_start_seconds{job=\"day33\",service=\"$service\"}[5m]) and (count_over_time(gp_process_start_seconds{job=\"day33\",service=\"$service\"}[5m]) >= 2)"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gp-prometheus"
+          },
+          "legendFormat": "estimated OOM kills",
+          "expr": "increase(gp_oom_kills_total{job=\"day33\",service=\"$service\"}[5m])"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Data filesystem and cgroup memory",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gp-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gp-prometheus"
+          },
+          "legendFormat": "disk used",
+          "expr": "gp_disk_used_ratio{job=\"day33\",service=\"$service\"}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gp-prometheus"
+          },
+          "legendFormat": "memory vs limit",
+          "expr": "gp_memory_limit_ratio{job=\"day33\",service=\"$service\"}"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Cgroup disk I/O",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gp-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gp-prometheus"
+          },
+          "legendFormat": "reads",
+          "expr": "rate(gp_read_bytes_total{job=\"day33\",service=\"$service\"}[1m])"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gp-prometheus"
+          },
+          "legendFormat": "writes",
+          "expr": "rate(gp_write_bytes_total{job=\"day33\",service=\"$service\"}[1m])"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "Shared application network namespace",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gp-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Bps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gp-prometheus"
+          },
+          "legendFormat": "received",
+          "expr": "rate(gp_received_bytes_total{job=\"day33\",service=\"$service\"}[1m])"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gp-prometheus"
+          },
+          "legendFormat": "sent",
+          "expr": "rate(gp_sent_bytes_total{job=\"day33\",service=\"$service\"}[1m])"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "Application requests \u00b7 rolling 24h",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gp-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gp-prometheus"
+          },
+          "legendFormat": "requests",
+          "expr": "gp_application_24h_requests{job=\"day33\",service=\"$service\"}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gp-prometheus"
+          },
+          "legendFormat": "failed",
+          "expr": "gp_application_24h_errors{job=\"day33\",service=\"$service\"}"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gp-prometheus"
+          },
+          "legendFormat": "partial",
+          "expr": "gp_application_24h_partial{job=\"day33\",service=\"$service\"}"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "Application p95 \u00b7 rolling 24h",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "gp-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "gp-prometheus"
+          },
+          "legendFormat": "latency",
+          "expr": "gp_application_24h_p95_ms{job=\"day33\",service=\"$service\"}"
+        }
+      ]
+    }
+  ]
+}

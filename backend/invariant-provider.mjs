@@ -51,6 +51,10 @@ export function invariantProvider(transport, fetcher = fetch, ollamaDiscover) {
     createServerManagerLlmAdapter({ providerId, model, parameters, ...(streaming && {streaming}) }, registry, transport, limit, diagnostics);
   return {
     registry, compatibility, adapter, discover,
+    invalidateOllama() {
+      catalogs.delete("ollama");
+      registry.get("ollama").onEndpointChanged();
+    },
     async parameterProblem(providerId, model, parameters) {
       if (registry.get(providerId)?.discover) await discover(providerId);
       if (!registry.modelOptionsFor(providerId).includes(model)) return "Unsupported generation model.";

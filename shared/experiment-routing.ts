@@ -1,3 +1,4 @@
+import { httpFailure } from "./normalized-failure";
 import { serverClock, withServerTime } from "./server-time-context";
 import { estimateContextInput } from "./token-meter";
 import { tokenPricing } from "./token-billing";
@@ -173,7 +174,10 @@ export function routingOutcome(
   timedOut: boolean,
 ): Outcome {
   const receipt = { usage: a.usage, cost: a.cost };
-  const category = a.failure?.category;
+  // Native Ollama routing has always used the local proxy response.
+  const category = a.failure?.proxyStatus
+    ? httpFailure(a.failure.proxyStatus).category
+    : a.failure?.category;
   if (cancelled) return { ...receipt, status: "failure", reason: "cancelled" };
   if (category === "refusal" || a.incompleteReason === "content_filter")
     return { ...receipt, status: "failure", reason: "refusal" };

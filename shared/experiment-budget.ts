@@ -1,6 +1,6 @@
 import type { Usage } from "./models";
 import type { RequestCost } from "./request-cost";
-import { moneyUnits, quoteUsd, unitsToUsd } from "./routing-money";
+import { moneyUnits, quoteUsd, unitsToUsd } from "./routing-money.ts";
 import type { TokenPricing } from "./token-billing";
 
 export type Quote = { input: number; output: number; usd?: number };
