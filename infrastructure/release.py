@@ -44,11 +44,11 @@ def image_tags(product, source):
     return {name: repo(name) + ":" + product + "-" + source for name in COMPONENTS}
 
 
-def validate(m):
+def validate(m, *, pilot=False):
     require(set(m) == {"release", "platform", "configVersion", "source", "status", *COMPONENTS},
             "Incomplete or unexpected manifest fields")
     version(m["release"])
-    require(m["status"] == "verified" and m["platform"] == PLATFORM, "Draft or unsupported platform")
+    require(m["status"] == ("pilot" if pilot else "verified") and m["platform"] == PLATFORM, "Draft or unsupported platform")
     require(type(m["configVersion"]) is int and m["configVersion"] == CONFIG, "Wrong deploy configuration")
     require(re.fullmatch("[a-f0-9]{40}", m["source"]), "Invalid revision")
     for name in COMPONENTS:
@@ -245,9 +245,29 @@ def health(port, numbers, env="PROD"):
     print(env, "verified", numbers)
 
 
+def pilot_compose(source):
+    # Only an administrator can stage this one-revision opt-in on the VPS.
+    require(Path("pilot.sha").read_text().strip() == source, "Pilot revision not authorized")
+    project = "general-project-pilot"
+    for service, volume, dest in (("backend", "application-data", "/app/data"),
+                                  ("qdrant", "vectors", "/qdrant/storage")):
+        mounts = json.loads(output("docker", "inspect", "--format", "{{json .Mounts}}",
+                                   f"{project}-{service}-1"))
+        require(any(v.get("Name") == project + "_" + volume and v["Destination"] == dest
+                    for v in mounts), "Existing pilot volume required")
+    compose = ["docker", "compose", "-p", project, "-f", "compose.prod.yml"]
+    for name in ("pilot", "vectors", "images"):
+        compose.extend(["--env-file", f"/opt/{project}/{name}.env"])
+    return compose
+
+
 def deploy(m):
     # Installed as an owner-controlled forced command. Never accept shell input or paths.
-    validate(m)
+    pilot = Path("pilot.sha").is_file()
+    validate(m, pilot=pilot)
+    compose = pilot_compose(m["source"]) if pilot else [
+        "docker", "compose", "--env-file", "runtime.env", "-p", "general-project-prod",
+        "-f", "compose.prod.yml"]
     for name in COMPONENTS:
         c = m[name]
         ref = repo(name) + "@" + c["digest"]
@@ -255,14 +275,19 @@ def deploy(m):
         inspect_image(ref, m["source"], name, c["version"])
         os.environ[name.upper() + "_REPOSITORY"] = repo(name)
         os.environ[name.upper() + "_SHA256"] = c["digest"].split(":")[1]
-    compose = ["docker", "compose", "--env-file", "runtime.env", "-p", "general-project-prod",
-               "-f", "compose.prod.yml"]
     run(*compose, "config", "-q")
-    run(*compose, "up", "-d", "--no-build", "--force-recreate", "--wait", "--wait-timeout", "150")
+    targets = ["--no-deps", "--pull", "never", "backend", "frontend"] if pilot else []
+    run(*compose, "up", "-d", "--no-build", "--force-recreate", "--wait", "--wait-timeout", "150", *targets)
     port = output(*compose, "port", "backend", "8080").split(":")[-1]
     health(int(port), {name: m[name]["version"] for name in COMPONENTS})
-    Path("active.tmp").write_text(json.dumps(m))
-    Path("active.tmp").replace("active.json")
+    if pilot:
+        for name, service in (("web", "frontend"), ("backend", "backend")):
+            running = output("docker", "inspect", "--format", "{{.Config.Image}}",
+                             output(*compose, "ps", "-q", service))
+            require(running == repo(name) + "@" + m[name]["digest"], "Wrong running image")
+    active = Path("pilot-active.json" if pilot else "active.json")
+    active.with_suffix(".tmp").write_text(json.dumps(m))
+    active.with_suffix(".tmp").replace(active)
 
 
 @contextlib.contextmanager
@@ -298,6 +323,12 @@ if __name__ == "__main__":
         publish(*args)
     elif command == "select":
         print(json.dumps(selected(*args)))
+    elif command == "select-pilot":
+        import candidate
+        manifest = validate(candidate.loads(sys.stdin.read()), pilot=True)
+        require(manifest["source"] == args[0] == output("git", "rev-parse", "HEAD") and
+                manifest["release"] == candidate.versions()[0], "Pilot source mismatch")
+        print(json.dumps(manifest))
     elif command == "deploy":
         os.chdir(Path(__file__).resolve().parent)
         deploy(json.loads(sys.stdin.buffer.read(8193)))

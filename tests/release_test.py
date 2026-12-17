@@ -22,6 +22,46 @@ class ReleaseTests(unittest.TestCase):
         for component in release.COMPONENTS:
             self.m[component].update(image=release.repo(component), digest="sha256:" + "a" * 64)
 
+    def test_pilot_requires_matching_host_authorization(self):
+        m = dict(self.m, status="pilot")
+        with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp), patch("release.run") as run:
+            with self.assertRaises(ValueError):
+                release.deploy(m)
+            Path("pilot.sha").write_text("f"*40)
+            for wrong in (m, self.m):
+                with self.assertRaises(ValueError):
+                    release.deploy(wrong)
+            Path("pilot.sha").write_text(m["source"])
+            with patch("release.output", return_value="[]"), self.assertRaises(ValueError):
+                release.deploy(m)
+            run.assert_not_called()
+
+    def test_pilot_preserves_project_and_volumes(self):
+        m = dict(self.m, status="pilot")
+        def inspect(*args):
+            if args[1] == "inspect":
+                if ".Mounts" in args[3]:
+                    backend = "backend" in args[-1]
+                    name, dest = ("application-data", "/app/data") if backend else ("vectors", "/qdrant/storage")
+                    return json.dumps([dict(Name="general-project-pilot_" + name, Destination=dest)])
+                name = "web" if args[-1] == "frontend" else "backend"
+                return m[name]["image"] + "@" + m[name]["digest"]
+            return "127.0.0.1:8085" if "port" in args else args[-1]
+
+        with tempfile.TemporaryDirectory() as tmp, contextlib.chdir(tmp), patch.dict(os.environ), \
+                patch("release.run") as run, patch("release.inspect_image"), \
+                patch("release.output", side_effect=inspect), patch("release.health") as health:
+            Path("pilot.sha").write_text(m["source"])
+            release.deploy(m)
+            up, = [call.args for call in run.call_args_list if "up" in call.args]
+            self.assertIn("general-project-pilot", up)
+            self.assertEqual([a for a in up if a.endswith(".env")],
+                             ["/opt/general-project-pilot/" + f + ".env" for f in ("pilot", "vectors", "images")])
+            self.assertEqual(up[-5:], ("--no-deps", "--pull", "never", "backend", "frontend"))
+            self.assertEqual(json.loads(Path("pilot-active.json").read_text()), m)
+            self.assertFalse(Path("active.json").exists())
+            health.assert_called_once()
+
     def test_scan_binding_on_both_docker_stores(self):
         config, manifest, unrelated = ("sha256:" + c * 64 for c in "abc")
         build = {"containerimage.digest": manifest, "containerimage.config.digest": config}

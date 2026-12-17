@@ -5,6 +5,10 @@ on:
     paths: ['releases/current.yml', 'releases/*/manifest.yml']
   workflow_dispatch:
     inputs:
+      pilot_sha:
+        description: 'Private pilot only. Enter the approved full main SHA and leave release empty.'
+        required: false
+        type: string
       release:
         description: 'Existing verified version (empty for current)'
         required: false
@@ -18,8 +22,80 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  pilot:
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.pilot_sha != '' &&
+      github.repository_id == '1497034530' && github.actor_id == '26341566' &&
+      github.ref == 'refs/heads/main' && github.ref_protected
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      manifest: ${{ steps.publish.outputs.manifest }}
+    steps:
+      - name: Check owner selection and private package access
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PILOT_SHA: ${{ inputs.pilot_sha }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 && -z "$RELEASE" && "$PILOT_SHA" == "$GITHUB_SHA" ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          for name in general-project-web general-project-backend; do
+            test "$(gh api "users/Lexsv/packages/container/$name" --jq .visibility)" = private
+          done
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f
+        with:
+          node-version: '24.12.0'
+          package-manager-cache: false
+      - name: Prepare the ephemeral pilot builder
+        run: |
+          set -euo pipefail
+          bash infrastructure/ci-engine.sh
+          docker info --format '{{json .DriverStatus}}' | grep -F io.containerd.snapshotter
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mupdf-tools
+          bash infrastructure/ci-tools.sh
+      - name: Run existing image and application gates
+        run: |
+          set -euo pipefail
+          bash infrastructure/verify.sh --ci-build
+          for report in .release/web.json .release/backend.json .release/scan-evidence.json; do
+            gitleaks stdin --redact --no-banner < "$report"
+          done
+          bash infrastructure/verify.sh --ci-test
+      - name: Publish tested private digests
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          for name in general-project-web general-project-backend; do
+            test "$(gh api "users/Lexsv/packages/container/$name" --jq .visibility)" = private
+          done
+          DOCKER_CONFIG=$(mktemp -d)
+          export DOCKER_CONFIG
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          unset GH_TOKEN
+          manifest=$(python3 infrastructure/promotion.py pilot "$GITHUB_SHA")
+          echo "manifest=$manifest" >> "$GITHUB_OUTPUT"
+          jq -r '.web.digest, .backend.digest' <<< "$manifest" >> "$GITHUB_STEP_SUMMARY"
+
   deploy:
-    if: github.ref == 'refs/heads/main' && github.repository == 'Lexsv/general-project'
+    needs: pilot
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && github.repository == 'Lexsv/general-project' &&
+      ((inputs.pilot_sha == '' && needs.pilot.result == 'skipped') ||
+       (inputs.pilot_sha != '' && needs.pilot.result == 'success' && github.run_attempt == '1'))
     environment: PROD
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -33,6 +109,8 @@ jobs:
         env:
           VERSION: ${{ inputs.release }}
           BEFORE: ${{ github.event.before }}
+          PILOT_SHA: ${{ inputs.pilot_sha }}
+          PILOT_MANIFEST: ${{ needs.pilot.outputs.manifest }}
         run: |
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
@@ -42,7 +120,12 @@ jobs:
               echo "Active release unchanged"; exit 0
             fi
           fi
-          python3 infrastructure/release.py select "$VERSION" > "$RUNNER_TEMP/manifest.json"
+          if [[ -n "$PILOT_SHA" ]]; then
+            [[ "$PILOT_SHA" == "$GITHUB_SHA" && -z "$VERSION" ]]
+            python3 infrastructure/release.py select-pilot "$GITHUB_SHA" <<< "$PILOT_MANIFEST" > "$RUNNER_TEMP/manifest.json"
+          else
+            python3 infrastructure/release.py select "$VERSION" > "$RUNNER_TEMP/manifest.json"
+          fi
           echo "deploy=yes" >> "$GITHUB_OUTPUT"
       - name: Verify both GHCR digests
         if: steps.selection.outputs.deploy == 'yes'
@@ -54,6 +137,9 @@ jobs:
           export DOCKER_CONFIG
           trap 'docker logout ghcr.io >/dev/null' EXIT
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          if [[ "$(jq -r .status "$RUNNER_TEMP/manifest.json")" == pilot ]]; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)" = "$GITHUB_SHA"
+          fi
           for component in web backend; do
             ref=$(jq -r --arg c "$component" '.[$c] | .image + "@" + .digest' "$RUNNER_TEMP/manifest.json")
             docker buildx imagetools inspect "$ref" >/dev/null

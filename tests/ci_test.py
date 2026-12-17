@@ -1216,6 +1216,31 @@ class Evidence(unittest.TestCase):
             with self.assertRaises(ValueError):
                 p.signed_download("f"*40, "99", Path(folder))
 
+    def test_pilot_publication_rejects_drift_and_findings(self):
+        source = "a"*40
+        record = dict(source=source, sourceTree="b"*40, release="0.0.1",
+                      digests={k: "sha256:" + "c"*64 for k in r.COMPONENTS})
+        report = dict(Results=[dict(Vulnerabilities=[])])
+        def load(path):
+            return record if path.name == "images.json" else report
+
+        with patch.object(c, "versions", return_value=("0.0.1", 1)), patch.object(c, "load", side_effect=load), \
+                patch.object(p, "inspect_archives") as inspect, patch.object(p, "promote_images") as promote, \
+                patch.object(p, "output", side_effect=[source, record["sourceTree"], ""] * 3):
+            with self.assertRaises(ValueError):
+                p.pilot_manifest("f"*40)
+            report["Results"][0]["Vulnerabilities"].append({"Severity": "HIGH"})
+            with self.assertRaises(ValueError):
+                p.pilot_manifest(source)
+            promote.assert_not_called()
+            report["Results"][0]["Vulnerabilities"].clear()
+            manifest = p.pilot_manifest(source)
+            self.assertEqual(manifest["status"], "pilot")
+            with self.assertRaises(ValueError):
+                r.validate(manifest)
+            promote.assert_called_once_with(manifest, record, Path(".release"), pilot=True)
+            inspect.assert_called_with(Path(".release"), record)
+
     def test_digest_promotion(self):
         digest = "sha256:" + "d"*64
         record = dict(digests={}, configs={}, layers={})
