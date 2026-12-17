@@ -4,7 +4,7 @@
 
 General Project is an educational AI engineering platform built around a single private workspace. A desktop user can configure an assistant, ask a question against approved documents and continue the conversation on Android. Both clients use the same Node.js backend, which decides what each paired client can read and execute.
 
-**Status — v0.0.1 private pilot.** The web, backend and Android components are versioned independently. The pilot is running separately from the official release process. [MIT license](LICENSE).
+**Status — v0.0.1 private pilot.** Web, backend and Android share one [product version](VERSION) and report their actual build versions separately. The pilot is running separately from the official release process. [MIT license](LICENSE).
 
 ## Core Features
 
@@ -70,7 +70,7 @@ Private ingress reduces public exposure. The backend still authenticates clients
 
 ## CI/CD Pipeline
 
-**Current implementation.** Server images are built and verified locally. The deployment workflow consumes digest-pinned images. A separate protected Android tag workflow builds and signs the APK on different runners. The pilot exercised image publication. The signing workflow produced the official Android artifact. End-to-end automatic deployment and recovery remain unverified.
+**Current implementation.** Server images are built and verified locally. The deployment workflow consumes digest-pinned images. [CD-02](docs/cd-02.md) adds read-only PR checks, a shared publication ledger and separate retained APKs for protected signing and device acceptance. Hosted verification of this transition is pending. The pilot exercised image publication. The signing workflow produced the official Android artifact. End-to-end automatic deployment and recovery remain unverified.
 
 **Target workflow.** Owner approval would be the last human decision. The diagram shows the planned integration branch, automatic merge, coordinated delivery and rollback. The APK path ends at distribution.
 
@@ -79,6 +79,8 @@ Private ingress reduces public exposure. The backend still authenticates clients
 [Full-size SVG](docs/diagrams/cicd-pipeline.svg) · [Current gates and target pipeline](docs/deployment.md) · [Editable diagram](docs/diagrams/cicd-pipeline.mmd)
 
 ## Release and Deployment Strategy
+
+The [CD-01 release contract](docs/cd-01.md) defines version selection, candidate identity, evidence and the proposed branch transition. Automated promotion and rollback remain planned.
 
 **Build Once, Deploy Many.** Track the source commit separately from the later manifest commit. Promote the tested image digests and the exact verified APK. A rebuild requires new verification. The [official pointer](releases/current.yml) is unset and the [v0.0.1 manifest](releases/0.0.1/manifest.yml) is a draft.
 

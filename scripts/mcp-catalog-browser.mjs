@@ -10,6 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 import { preview } from "vite";
 import { verifySessionMcpSelection } from "./session-mcp-browser.mjs";
 import { createSessionServer } from "../backend/sessions.mjs";
+import { browserSession } from "../tests/admin-server.mjs";
 import { createMcpRepository } from "../backend/mcp-repository.mjs";
 
 const temp = await mkdtemp(join(tmpdir(), "day18-browser-")),
@@ -21,7 +22,8 @@ const store = {
     throw Error("No fixture credential");
   },
 };
-const api = createSessionServer(dbPath, { credentialStore: store }),
+const accessDb = new DatabaseSync(":memory:");
+const api = createSessionServer(dbPath, { credentialStore: store, accessDb }),
   db = new DatabaseSync(dbPath);
 const repo = createMcpRepository(db),
   id = crypto.randomUUID(),
@@ -111,6 +113,9 @@ try {
     },
   });
   const url = "http://127.0.0.1:" + ui.httpServer.address().port;
+  const access = await fetch(url + "/api/access");
+  assert.equal(access.status, 200);
+  assert.deepEqual(await access.json(), { role: null });
   chrome = spawn(
     process.env.CHROME_BIN ?? "google-chrome",
     [
@@ -126,6 +131,7 @@ try {
     ],
     { stdio: "ignore" },
   );
+  await once(chrome, "spawn");
   const port = await waitFor(async () => {
     try {
       return (
@@ -160,7 +166,14 @@ try {
       mobile: false,
     });
   await viewport(1280, 800);
+  const { name: cookieName, value, cookie } = browserSession(accessDb);
+  const result = await command("Network.setCookie", {
+    url, name: cookieName, value, httpOnly: true, sameSite: "Lax",
+  });
+  assert.equal(result.success, true);
   await command("Page.navigate", { url });
+  await waitFor(() => evaluate("document.location.origin === " + JSON.stringify(url)), "preview");
+  assert.equal(await evaluate('fetch("/api/access").then(r => r.json()).then(x => x.role)'), "ADMIN");
   const tab = async id => {
     await waitFor(() => evaluate(`!!document.getElementById("${id}")`), id);
     await evaluate(`document.getElementById("${id}").click()`);
@@ -261,7 +274,9 @@ try {
   await click(button("Cancel"));
   await delay(300);
   await viewport(1280, 800);
-  await verifySessionMcpSelection({ api, db, command, evaluate, waitFor });
+  await verifySessionMcpSelection({
+    api, db, command, evaluate, waitFor, cookie,
+  });
   const del =
     "document.querySelector('button[aria-label=\"Delete Catalog fixture\"]')";
   await click(del);
@@ -282,7 +297,7 @@ try {
   );
 } finally {
   socket?.close();
-  if (chrome && chrome.exitCode === null) {
+  if (chrome?.pid && chrome.exitCode === null && !chrome.signalCode) {
     const exit = once(chrome, "exit");
     chrome.kill();
     await exit;
@@ -294,6 +309,7 @@ try {
     api.closeAllConnections();
     await closed;
   }
+  accessDb.close();
   db.close();
   await rm(temp, { recursive: true, force: true, maxRetries: 3 });
 }

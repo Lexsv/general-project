@@ -1,25 +1,37 @@
 // Run against the production preview with an existing Playwright installation.
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const { resolve, join } = require("node:path");
-const { mkdir } = require("node:fs/promises");
-const origin = "http://127.0.0.1:5198";
+const { mkdtemp, rm } = require("node:fs/promises");
+const { DatabaseSync } = require("node:sqlite");
 const assert = require("node:assert/strict");
 (async () => {
   const root = resolve(__dirname, "..");
   const mobile = process.argv.includes("--mobile");
-  const screenshots = join(root, "screenshots", mobile ? "routing-mobile" : "routing");
-  await mkdir(screenshots, { recursive: true });
+  const { preview } = await import("vite");
+  const { browserSession } = await import("../tests/admin-server.mjs");
   const { workspace, run } = await import(
     root + "/backend/fixtures/experiment.mjs"
   );
-  const browser = await chromium.launch({ channel: "chrome", headless: true });
+  const db = new DatabaseSync(":memory:");
+  const keep = process.argv.includes("--keep-screenshots") && !process.env.CI;
+  let ui, browser, screenshots;
   try {
+    screenshots = await mkdtemp(join(require("node:os").tmpdir(), "gp-routing-"));
+    const { sessions, name, value } = browserSession(db);
+    ui = await preview({
+      configFile: false, build: { outDir: "dist/web" },
+      preview: { host: "127.0.0.1", port: 0 },
+    });
+    const origin = "http://127.0.0.1:" + ui.httpServer.address().port;
+    browser = await chromium.launch({ channel: "chrome", headless: true });
     const page = await browser.newPage({
       hasTouch: mobile,
       viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 1000 },
     });
     page.setDefaultTimeout(7000);
-    page.on("pageerror", (e) => console.log("Browser error", e.message));
+    await page.context().addCookies([{ name, value, url: origin, httpOnly: true }]);
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
     const base = {
       provider: "openai",
       model: "gpt-5.6-luna",
@@ -197,6 +209,9 @@ const assert = require("node:assert/strict");
         return route.abort();
       }
       if (!p.startsWith("/api/")) return route.continue();
+      const client = sessions.current({ headers: await req.allHeaders() });
+      if (client?.role !== "ADMIN") return route.fulfill({ status: 401 });
+      if (p === "/api/access") return route.fulfill({ json: { role: client.role } });
       let data,
         status = 200;
       if (p === "/api/providers/ollama/config")
@@ -377,11 +392,15 @@ const assert = require("node:assert/strict");
         () => document.documentElement.scrollWidth <= window.innerWidth,
       ),
     );
+    assert.deepEqual(errors, []);
     console.log(
       "PASS: both strategy edits and restoration, Budget reorder, Manual default, mode switches, routed fixture inspection. Eight screenshots. One explicitly launched mocked request, zero live inference.",
     );
   } finally {
-    await browser.close();
+    db.close();
+    if (screenshots && keep) console.log("Screenshots saved in", screenshots);
+    await Promise.all([browser?.close(), ui?.close(),
+      screenshots && !keep && rm(screenshots, { recursive: true, force: true })]);
   }
 })().catch((e) => {
   console.error(e);
