@@ -29,11 +29,15 @@ def fields(data, *keys):
     require(type(data) is dict and set(data) == set(keys), "Unexpected or missing fields")
 
 
-def load(path):
+def loads(text):
     def unique(pairs):
         require(len(dict(pairs)) == len(pairs), "Duplicate manifest field")
         return dict(pairs)
-    return json.loads(Path(path).read_text(), object_pairs_hook=unique)
+    return json.loads(text, object_pairs_hook=unique)
+
+
+def load(path):
+    return loads(Path(path).read_text())
 
 
 def android_code(value):
