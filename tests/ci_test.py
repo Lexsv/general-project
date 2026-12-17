@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -65,6 +66,19 @@ class Policy(unittest.TestCase):
             self.assertLess(job.index(upload), job.index("ci-wait.sh VALIDATING"))
             self.assertLess(job.index("ci-wait.sh VALIDATING"), job.index(test))
         self.assertIn(":app:assembleDebug", text)
+
+    def test_pr_report_only_after_screening(self):
+        job = Path(".github/workflows/ci.yml").read_text().split("  server:")[1].split("  android:")[0]
+        start = job.index("      - name: Retain digest-bound")
+        end = job.index("      - if:", start)
+        upload = job[start:end]
+        self.assertLess(job.index("--ci-build"), job.index("gitleaks stdin"))
+        self.assertLess(job.index("gitleaks stdin"), start)
+        self.assertIn("if: github.event_name == 'pull_request'", upload)
+        self.assertIn("retention-days: 14", upload)
+        self.assertEqual(upload.split("path: ")[1].strip(), ".release/scan-evidence.json")
+        self.assertIn("if: github.event_name == 'workflow_dispatch'", job[end:])
+        self.assertNotIn("scan-evidence.json", job[end:])
 
     def test_host_pdf_prerequisite(self):
         server = Path(".github/workflows/ci.yml").read_text().split("  server:")[1].split("  android:")[0]
@@ -148,6 +162,103 @@ fi
             self.assertNotIn(":5198", text)
             self.assertIn("/api/access", text)
         self.assertIn("sessions.current(", Path("scripts/routing-ui-smoke.cjs").read_text())
+
+
+class ReportRetention(unittest.TestCase):
+    def setUp(self):
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        root = stack.enter_context(tempfile.TemporaryDirectory())
+        stack.callback(os.chdir, Path.cwd())
+        os.chdir(root)
+        self.folder = Path(".release")
+        self.folder.mkdir()
+        self.source = "a" * 40
+        self.record = dict(source=self.source, configs={}, layers={})
+        self.manifests = {}
+        for name, mark in zip(r.COMPONENTS, "bc"):
+            config = self.record["configs"][name] = "sha256:" + mark * 64
+            layers = self.record["layers"][name] = ["sha256:" + "d" * 64]
+            media = "application/vnd.oci.image."
+            raw = json.dumps(dict(schemaVersion=2, mediaType=media + "manifest.v1+json",
+                config=dict(size=123, mediaType=media + "config.v1+json", digest=config),
+                layers=[dict(size=234, mediaType=media + "layer.v1.tar", digest=layers[0])])).encode()
+            digest = hashlib.sha256(raw).hexdigest()
+            self.manifests[name] = "sha256:" + digest
+            self.write(name + "-build", {"containerimage.digest": self.manifests[name]})
+            with tarfile.open(self.folder / (name + ".tar"), "w") as bundle:
+                blob = tarfile.TarInfo("blobs/sha256/" + digest)
+                blob.size = len(raw)
+                bundle.addfile(blob, io.BytesIO(raw))
+            packages = [dict(Name="fixture", Version="1.0", FilePath="private-fixture-path")]
+            results = [{"Class": "os-pkgs", "Type": "alpine", "Packages": packages}]
+            if name == "backend":
+                row = dict(VulnerabilityID="TEST-001", PkgName="@example/fixture", Severity="HIGH",
+                           InstalledVersion="1.0", FixedVersion="1.1", Description="private-fixture-text")
+                results.append({"Class": "lang-pkgs", "Type": "node-pkg", "Packages": packages,
+                                "Target": "private-fixture-target", "Vulnerabilities": [row]})
+            self.write(name, dict(SchemaVersion=2, ArtifactType="container_image", Results=results,
+                                  Metadata=dict(ImageID=config, DiffIDs=layers, OS=dict(Family="alpine"),
+                                                ImageConfig="private-fixture-config")))
+
+    def write(self, name, data):
+        (self.folder / (name + ".json")).write_text(json.dumps(data))
+
+    def build(self):
+        with patch.object(p.scan, "images", return_value=self.record), patch.object(c, "versions", return_value=("0.0.1", 1)):
+            p.images(self.source, "web", "backend")
+
+    def test_bound_allowlist_and_replay(self):
+        self.build()
+        summary = c.load(self.folder / "scan-evidence.json")
+        self.assertEqual(set(summary), set(r.COMPONENTS))
+        self.assertEqual(summary["web"]["findings"], [])
+        self.assertEqual(summary["backend"]["findings"], [dict(
+            VulnerabilityID="TEST-001", PkgName="@example/fixture", InstalledVersion="1.0",
+            FixedVersion="1.1", Severity="HIGH", packageType="node-pkg")])
+        for name in r.COMPONENTS:
+            self.assertEqual(summary[name]["source"], self.source)
+            self.assertEqual(summary[name]["manifest"], self.manifests[name])
+            self.assertEqual(summary[name]["config"], self.record["configs"][name])
+            self.assertEqual(summary[name]["archiveSha256"], p.sha(self.folder / (name + ".tar")))
+            self.assertNotIn("private-fixture", (self.folder / (name + ".json")).read_text())
+        self.assertNotIn("private-fixture", json.dumps(summary))
+        p.inspect_archives(self.folder, c.load(self.folder / "images.json"))
+
+    def test_wrong_report_binding_even_with_new_sidecar(self):
+        self.build()
+        path = self.folder / "backend.json"
+        report = c.load(path)
+        report["Evidence"]["manifest"] = self.manifests["web"]
+        self.write("backend", report)
+        self.record["checksums"]["backend.json"] = p.sha(path)
+        with self.assertRaisesRegex(ValueError, "Unbound"):
+            p.inspect_archives(self.folder, self.record)
+
+    def test_original_gate_blocks_upload(self):
+        report = c.load(self.folder / "backend.json")
+        item = report["Results"][1]
+        for change in (dict(Secrets=[{}]), dict(Errors=["fixture"]), dict(Packages=[]),
+                       dict(Vulnerabilities=[dict(Severity="CRITICAL")])):
+            with self.subTest(change=change), patch.dict(item, change):
+                self.write("backend", report)
+                with self.assertRaises(ValueError):
+                    self.build()
+                self.assertFalse((self.folder / "scan-evidence.json").exists())
+
+    def test_unsafe_field_rejected(self):
+        report = c.load(self.folder / "backend.json")
+        report["Results"][1]["Vulnerabilities"][0]["PkgName"] = "/private/fixture"
+        self.write("backend", report)
+        with self.assertRaises(ValueError):
+            self.build()
+        self.assertFalse((self.folder / "scan-evidence.json").exists())
+
+    def test_wrong_archive_manifest_stops_summary(self):
+        self.write("backend-build", {"containerimage.digest": self.manifests["web"]})
+        with self.assertRaises((KeyError, ValueError)):
+            self.build()
+        self.assertFalse((self.folder / "scan-evidence.json").exists())
 
 
 class History(unittest.TestCase):
