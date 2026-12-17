@@ -9,6 +9,7 @@ RUN pnpm build
 
 # Neither runtime needs package managers or their bundled dependencies.
 FROM node:24-alpine AS runtime
+RUN apk add --no-cache --upgrade 'busybox>=1.38.0-r10' 'busybox-binsh>=1.38.0-r10' 'ssl_client>=1.38.0-r10'
 RUN rm -rf /usr/local/lib/node_modules /opt/yarn-* \
     /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
