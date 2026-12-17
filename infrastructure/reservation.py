@@ -82,6 +82,11 @@ def eligible(state, merge=None):
         run("git", "merge-base", "--is-ancestor", main, m["source"])
 
 
+def snapshot(tip):
+    c.matches(tip, c.COMMIT)
+    return c.loads(output("git", "show", tip + ":ledger.json"))
+
+
 def read():
     # An absent ledger is never automatically initialized by a worker.
     branch = github("branches/release-ledger")
@@ -90,14 +95,24 @@ def read():
     c.matches(tip, c.COMMIT)
     run("git", "fetch", "--no-tags", "origin", REF)
     require(output("git", "rev-parse", "FETCH_HEAD") == tip, "Stale ledger")
-    state = json.loads(output("git", "show", tip + ":ledger.json"))
+    state = snapshot(tip)
+    # The original protected root selects the policy. A later child cannot
+    # replace the verifier, migrate a legacy ledger or fall back to it.
+    root = output("git", "rev-list", "--max-parents=0", tip)
+    original = snapshot(root)
+    keys = ("sequence", "current", "workflow", "published", "result", "pr",
+            "run", "publication", "failure", "retired")
+    c.matches(state["workflow"], c.COMMIT)
+    require(type(state["sequence"]) is int and state["sequence"] >= 0, "Invalid sequence")
+    if "approvalPolicy" in original or "approvalPolicy" in state:
+        import owner_policy
+        c.fields(state, *keys, "approvalPolicy", "decisions", "revoked")
+        owner_policy.check_policy(original, state)
+        return tip, state
     for key in ("run", "publication", "failure"):
         state.setdefault(key, None)
     state.setdefault("retired", {})
-    c.fields(state, "sequence", "current", "workflow", "reviewer", "published", "result", "pr",
-             "run", "publication", "failure", "retired")
-    c.matches(state["workflow"], c.COMMIT)
-    require(type(state["sequence"]) is int and state["sequence"] >= 0, "Invalid sequence")
+    c.fields(state, *keys, "reviewer")
     require(state["reviewer"] and state["reviewer"].lower() != "lexsv", "Independent reviewer required")
     return tip, state
 
@@ -134,6 +149,7 @@ def claim(tip, state, mode, product, source, evidence):
 
 def claim_manual(revision, receipt):
     tip, state = idle()
+    require("approvalPolicy" not in state, "Manual publication disabled under owner policy")
     product, code = c.versions(revision)
     require(product == receipt["release"] and code == receipt["android"]["artifact"]["versionCode"],
             "Manual release differs from source")
@@ -161,6 +177,8 @@ def reserve(source, migration="none"):
         ".github/workflows", "infrastructure", "mobile/*.sh", "mobile/acceptance.py",
         "tests/*_test.py", "tests/disposable_apk.py")
     state["pr"] = state["result"] = state["run"] = state["failure"] = None
+    if "approvalPolicy" in state:
+        state.update(decisions=[], revoked=False)
     state["sequence"] += 1
     m = c.draft(source, output("git", "rev-parse", source + "^{tree}"), product, code,
                 state["sequence"], migration)

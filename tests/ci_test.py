@@ -19,6 +19,7 @@ import candidate as c
 import ci_checks
 import mobile_release as mobile
 import promotion as p
+import owner_policy as policy
 import release as r
 import reservation as ledger
 
@@ -27,7 +28,7 @@ def ci_run(state, number=99, conclusion="success"):
     now = datetime.now(timezone.utc)
     def date(days):
         return (now + timedelta(days=days)).isoformat()
-    repo = dict(full_name=ledger.REPO, id=11)
+    repo = dict(full_name=ledger.REPO, id=policy.REPOSITORY if "approvalPolicy" in state else 11)
     identifier = state["current"]["candidateId"]
     run = dict(repository=repo, head_repository=repo, id=number, run_attempt=1,
                head_sha=state["workflow"], head_branch="main", event="workflow_dispatch",
@@ -261,7 +262,10 @@ class ReportRetention(unittest.TestCase):
         self.assertFalse((self.folder / "scan-evidence.json").exists())
 
 
-class History(unittest.TestCase):
+class GitFixture(unittest.TestCase):
+    def configure(self, root):
+        pass
+
     def setUp(self):
         self.stack = contextlib.ExitStack()
         self.addCleanup(self.stack.close)
@@ -284,6 +288,7 @@ class History(unittest.TestCase):
         self.source = self.commit("0.0.2", 2)
         self.state = dict(current=None, workflow=self.main, reviewer="reviewer", sequence=0,
                           published={}, pr=None, result=None)
+        self.configure(root)
         Path("ledger.json").write_text(json.dumps(self.state))
         self.git("add", "ledger.json")
         tree = self.git("write-tree")
@@ -319,6 +324,51 @@ class History(unittest.TestCase):
         self.api["git/ref/heads/main"]["object"]["sha"] = self.merge_sha
         return self.merge_sha
 
+    def prepare_build(self, identifier):
+        self.api.update(ci_run(ledger.read()[1], conclusion=None))
+        p.bind_run(identifier, "99")
+        self.record = dict(digests={name: "sha256:" + mark*64 for name, mark in zip(r.COMPONENTS, "de")})
+        def download(asset, path):
+            kind = {2: "unsigned", 3: "debug"}[asset["id"]]
+            name = (mobile.DEBUG if kind == "debug" else mobile.UNSIGNED).name
+            checksum = hashlib.sha256(kind.encode()).hexdigest()
+            with zipfile.ZipFile(path, "w") as archive:
+                archive.writestr(name, kind.encode())
+                archive.writestr(name + ".sha256", f"{checksum}  {name}\n")
+        self.stack.enter_context(patch.object(p, "unpack", return_value=self.record))
+        self.stack.enter_context(patch.object(p, "fetch", side_effect=download))
+        self.stack.enter_context(patch.object(mobile, "metadata"))
+        self.stack.enter_context(patch.object(mobile, "tool", return_value="apksigner"))
+        with patch.object(p, "run"):
+            p.record_build(identifier, "99")
+        self.api["actions/runs/99"].update(status="completed", conclusion="success")
+        for job in self.api["actions/runs/99/attempts/1/jobs"]["jobs"]:
+            job["conclusion"] = "success"
+
+    def mock_acceptance(self, signed):
+        def download(merge, run, folder, expected=None):
+            (folder / signed["filename"]).write_bytes(b"signed")
+            return dict(run=run, artifact=77, digest="sha256:" + "7"*64)
+
+        def acceptance(*args):
+            if args[0] == "docker":
+                return self.docker(*args[1:])
+            if args[0] == "apksigner":
+                return
+            self.assertEqual(args[:2], (sys.executable, "mobile/acceptance.py"))
+            self.assertEqual(mobile.DEBUG.read_bytes(), b"debug")
+            self.assertEqual(mobile.UNSIGNED.read_bytes(), b"unsigned")
+            self.assertEqual(Path(args[2]).read_bytes(), b"signed")
+            self.accepted = True
+
+        self.download = self.stack.enter_context(patch.object(p, "signed_download", side_effect=download))
+        self.stack.enter_context(patch.object(mobile, "inspect", return_value=signed))
+        self.stack.enter_context(patch.object(mobile, "scan"))
+        self.stack.enter_context(patch.object(p, "run", side_effect=acceptance))
+        self.stack.enter_context(patch.object(ledger, "owner", return_value="Lexsv"))
+
+
+class History(GitFixture):
     def test_retry(self):
         first = ledger.reserve(self.source)
         with self.assertRaises(ValueError):
@@ -371,27 +421,6 @@ class History(unittest.TestCase):
         tip, _ = ledger.read()
         commits = self.git("rev-list", "--reverse", self.tip + ".." + tip).splitlines()
         return [json.loads(self.git("show", sha + ":ledger.json"))["current"]["status"] for sha in commits]
-
-    def prepare_build(self, identifier):
-        self.api.update(ci_run(ledger.read()[1], conclusion=None))
-        p.bind_run(identifier, "99")
-        self.record = dict(digests={name: "sha256:" + mark*64 for name, mark in zip(r.COMPONENTS, "de")})
-        def download(asset, path):
-            kind = {2: "unsigned", 3: "debug"}[asset["id"]]
-            name = (mobile.DEBUG if kind == "debug" else mobile.UNSIGNED).name
-            checksum = hashlib.sha256(kind.encode()).hexdigest()
-            with zipfile.ZipFile(path, "w") as archive:
-                archive.writestr(name, kind.encode())
-                archive.writestr(name + ".sha256", f"{checksum}  {name}\n")
-        self.stack.enter_context(patch.object(p, "unpack", return_value=self.record))
-        self.stack.enter_context(patch.object(p, "fetch", side_effect=download))
-        self.stack.enter_context(patch.object(mobile, "metadata"))
-        self.stack.enter_context(patch.object(mobile, "tool", return_value="apksigner"))
-        with patch.object(p, "run"):
-            p.record_build(identifier, "99")
-        self.api["actions/runs/99"].update(status="completed", conclusion="success")
-        for job in self.api["actions/runs/99/attempts/1/jobs"]["jobs"]:
-            job["conclusion"] = "success"
 
     def test_one_dispatch_and_failed_retry(self):
         identifier = ledger.reserve(self.source)
@@ -563,26 +592,7 @@ class History(unittest.TestCase):
         self.assertIn("artifact=2", gate)
         self.assertIn("sha256=" + hashlib.sha256(b"unsigned").hexdigest(), gate)
 
-        def download(merge, run, folder, expected=None):
-            (folder / signed["filename"]).write_bytes(b"signed")
-            return dict(run=run, artifact=77, digest="sha256:" + "7"*64)
-
-        def acceptance(*args):
-            if args[0] == "docker":
-                return self.docker(*args[1:])
-            if args[0] == "apksigner":
-                return
-            self.assertEqual(args[:2], (sys.executable, "mobile/acceptance.py"))
-            self.assertEqual(mobile.DEBUG.read_bytes(), b"debug")
-            self.assertEqual(mobile.UNSIGNED.read_bytes(), b"unsigned")
-            self.assertEqual(Path(args[2]).read_bytes(), b"signed")
-            self.accepted = True
-
-        self.download = self.stack.enter_context(patch.object(p, "signed_download", side_effect=download))
-        self.stack.enter_context(patch.object(mobile, "inspect", return_value=signed))
-        self.stack.enter_context(patch.object(mobile, "scan"))
-        self.stack.enter_context(patch.object(p, "run", side_effect=acceptance))
-        self.stack.enter_context(patch.object(ledger, "owner", return_value="Lexsv"))
+        self.mock_acceptance(signed)
         return identifier, merge, signed
 
     def test_full_handoff(self):
@@ -772,6 +782,279 @@ class History(unittest.TestCase):
         changed = self.commit("0.0.3", 3)
         with self.assertRaisesRegex(ValueError, "Merge changed"):
             c.source_check(m, changed)
+
+
+class OwnerIdentity(unittest.TestCase):
+    def test_authenticated_owner_is_numeric_and_human(self):
+        for number, kind in ((1, "User"), (policy.OWNER, "Bot")):
+            with patch.object(policy, "output", return_value=json.dumps(dict(id=number, login="Lexsv", type=kind))), \
+                    self.assertRaises(ValueError):
+                policy.authenticate()
+        with patch.object(policy, "output", return_value=json.dumps(dict(id=policy.OWNER, login="Lexsv", type="User"))):
+            policy.authenticate()
+
+
+class OwnerPolicy(GitFixture):
+    def configure(self, root):
+        self.root = root
+        self.key = root / "disposable"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(self.key)], check=True)
+        public = " ".join(self.key.with_suffix(".pub").read_text().split()[:2])
+        del self.state["reviewer"]
+        self.state.update(run=None, publication=None, failure=None, retired={}, decisions=[], revoked=False,
+                          approvalPolicy=dict(mode=policy.MODE, ownerId=policy.OWNER,
+                                              repositoryId=policy.REPOSITORY, verifier=public))
+
+    def stamp(self, days):
+        return (datetime.now(timezone.utc) + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+    def setUp(self):
+        super().setUp()
+        self.auth = self.stack.enter_context(patch.object(policy, "authenticate"))
+        self.stack.enter_context(patch.object(ledger, "owner", return_value="Lexsv"))
+        self.disposition = c.digest("reviewed disposition")
+        self.identifier = ledger.reserve(self.source)
+        self.prepare_build(self.identifier)
+        p.validate_attempt(self.identifier, "99")
+        repo = dict(full_name=ledger.REPO, id=policy.REPOSITORY, owner=dict(id=policy.OWNER))
+        preview = "a"*40
+        self.details = self.api["pulls/7"] = dict(head=dict(sha=self.source, repo=repo, ref="release/0.0.2"),
+            base=dict(ref="main", sha=self.main, repo=repo), user=dict(id=policy.OWNER),
+            state="open", merged=False, draft=False, mergeable_state="clean", merge_commit_sha=preview)
+        self.api["git/commits/" + preview] = dict(sha=preview, tree=dict(sha=self.git("rev-parse", "HEAD^{tree}")),
+                                                parents=[dict(sha=self.main), dict(sha=self.source)])
+        self.ci = dict(id=98, repository=repo, head_repository=repo, run_attempt=1, head_sha=self.source,
+                       event="pull_request", path=".github/workflows/ci.yml", updated_at=self.stamp(-9),
+                       conclusion="success", status="completed", pull_requests=[
+                           dict(number=7, head=dict(sha=self.source), base=dict(sha=self.main))])
+        self.api["actions/workflows/ci.yml/runs?event=pull_request&head_sha=" + self.source] = dict(
+            total_count=1, workflow_runs=[self.ci])
+        self.api["actions/runs/98/attempts/1/jobs"] = dict(total_count=3, jobs=[
+            dict(name=name, id=i, run_id=98, head_sha=self.source, conclusion="success")
+            for i, name in enumerate(sorted(p.JOBS), 10)])
+
+    def decision(self, action="merge"):
+        reference = {"merge": self.disposition, "publish": "100"}.get(action)
+        scope = p.approval_subject(self.identifier, "7", action, reference)
+        bundle = None
+        if action == "merge":
+            bundle = dict(developer="developer-run")
+            for role in policy.ROLES:
+                bundle[role] = dict(run=role, verdict="PASS", blockers=0, subject=c.digest(scope["subject"]),
+                                    reportSha256=c.digest(role), limitationsSha256=c.digest([]),
+                                    confirmedAt=self.stamp(-7))
+        return dict(id=action, context=scope, verdict="APPROVE", reports=bundle,
+                    issuedAt=self.stamp(dict(merge=-6, sign=-4, publish=-3, recover=-2)[action]),
+                    expiresAt=self.stamp(2))
+
+    def signed(self, decision):
+        signature = subprocess.run(["ssh-keygen", "-Y", "sign", "-q", "-f", str(self.key),
+                                    "-n", "general-project-cd02-v1"], input=c.digest(decision),
+                                   text=True, capture_output=True, check=True).stdout
+        path = self.root / (decision["id"] + ".json")
+        path.write_text(json.dumps(dict(decision=decision, signature=signature)))
+        return path
+
+    def approve(self, path):
+        return p.approve(self.identifier, "7", path, self.disposition)
+
+    def test_changed_security_disposition(self):
+        path = self.signed(self.decision())
+        with self.assertRaises(ValueError):
+            p.approve(self.identifier, "7", path)
+        self.approve(path)
+        with self.assertRaises(ValueError):
+            p.approve(self.identifier, "7", path, c.digest("superseded"))
+
+    def approved(self):
+        file = self.signed(self.decision())
+        tip = self.approve(file)
+        self.assertEqual(self.approve(file), tip)
+        merge = self.merge()
+        self.details.update(merged=True, state="closed", merged_at=self.stamp(-5), merge_commit_sha=merge)
+        self.ci["pull_requests"] = []
+        return merge
+
+    def sign(self):
+        merge = self.approved()
+        file = self.signed(self.decision("sign"))
+        tip = p.authorize_signing(merge, file)
+        self.assertEqual(p.authorize_signing(merge, file), tip)
+        return merge
+
+    def test_separate_owner_and_engineering_evidence(self):
+        merge = self.approved()
+        with self.assertRaisesRegex(ValueError, "signing authorization"):
+            p.signing_gate(merge)
+        p.authorize_signing(merge, self.signed(self.decision("sign")))
+        self.assertIn("artifact=2", p.signing_gate(merge))
+        p.revoke(self.identifier)
+        with self.assertRaises(ValueError):
+            p.signing_gate(merge)
+
+    def test_missing_and_failed_receipts(self):
+        d = self.decision()
+        for role in policy.ROLES:
+            with self.subTest(role=role):
+                for edit in (None, dict(verdict="FAIL"), dict(blockers=1), dict(run="developer-run"),
+                             dict(confirmedAt=self.stamp(-10)), dict(subject=c.digest("foreign"))):
+                    bundle = dict(d["reports"])
+                    if edit:
+                        bundle[role] = dict(bundle[role], **edit)
+                    else:
+                        del bundle[role]
+                    with self.assertRaises(ValueError):
+                        self.approve(self.signed(dict(d, reports=bundle)))
+        self.assertEqual(ledger.read()[1]["current"]["status"], "VALIDATED")
+
+    def test_no_implicit_owner_or_replay(self):
+        with self.assertRaises(ValueError):
+            p.approve(self.identifier, "7")
+        d = self.decision()
+        path = self.signed(d)
+        self.auth.side_effect = ValueError("Unauthenticated")
+        with self.assertRaisesRegex(ValueError, "Unauthenticated"):
+            self.approve(path)
+        self.auth.side_effect = None
+        envelope = c.load(path)
+        envelope["decision"]["reports"]["qa"]["reportSha256"] = c.digest("changed")
+        path.write_text(json.dumps(envelope))
+        with self.assertRaisesRegex(ValueError, "signature"):
+            self.approve(path)
+        with self.assertRaisesRegex(ValueError, "expired"):
+            self.approve(self.signed(dict(d, expiresAt=self.stamp(-1))))
+        tip, state = ledger.read()
+        ledger.append(tip, state, "Changed tip")
+        with self.assertRaisesRegex(ValueError, "stale"):
+            self.approve(self.signed(d))
+
+    def test_changed_live_inputs(self):
+        path = self.signed(self.decision())
+        assets = self.api["actions/runs/99/artifacts"]["artifacts"]
+        for obj, key, value in [(self.details["head"], "sha", self.main),
+                                (assets[1], "digest", "sha256:"+"d"*64),
+                                (self.ci, "run_attempt", 2), (self.ci, "conclusion", "failure"),
+                                (self.details["base"], "sha", self.source),
+                                (self.details, "mergeable_state", "blocked")]:
+            with self.subTest(key=key), patch.dict(obj, {key: value}), self.assertRaises(ValueError):
+                self.approve(path)
+        merge = self.sign()
+        with patch.dict(assets[0], expired=True), self.assertRaises(ValueError):
+            p.signing_gate(merge)
+        tip, state = ledger.read()
+        ledger.append(tip, state, "Unreviewed descendant")
+        with self.assertRaisesRegex(ValueError, "history"):
+            p.signing_gate(merge)
+
+    def test_policy_downgrade_and_manual_path(self):
+        with patch.object(ledger, "idle", return_value=ledger.read()), self.assertRaisesRegex(ValueError, "Manual"):
+            ledger.claim_manual(self.source, {})
+        tip, state = ledger.read()
+        del state["approvalPolicy"]
+        del state["decisions"]
+        del state["revoked"]
+        state["reviewer"] = "reviewer"
+        ledger.append(tip, state)
+        with self.assertRaises(ValueError):
+            ledger.read()
+
+    def test_replay_rechecks_live_tip_after_concurrent_withdrawal(self):
+        file = self.signed(self.decision())
+        self.approve(file)
+        def withdraw():
+            self.auth.side_effect = None
+            p.revoke(self.identifier)
+        self.auth.side_effect = withdraw
+        with self.assertRaisesRegex(ValueError, "Ledger changed"):
+            self.approve(file)
+        self.assertTrue(ledger.read()[1]["revoked"])
+
+    def tagged(self):
+        merge = self.sign()
+        self.git("tag", "android-v0.0.2")
+        self.git("push", "origin", "--tags")
+        return merge
+
+    def retire(self, revoked):
+        merge = self.tagged()
+        if revoked:
+            p.revoke(self.identifier)
+            with self.assertRaises(ValueError):
+                p.signing_gate(merge)
+        previous, original = ledger.read()
+        with self.assertRaisesRegex(ValueError, "still eligible"):
+            p.retire_tagged(self.identifier, merge, "expired")
+        self.api["actions/runs/99"]["created_at"] = self.stamp(-61)
+        with patch.object(r, "registry_config", return_value=None) as check:
+            tip = p.retire_tagged(self.identifier, merge, "expired")
+            self.assertEqual(check.call_count, 2)
+        self.assertEqual(self.git("rev-parse", tip+"^"), previous)
+        _, retired = ledger.read()
+        self.assertEqual(retired["revoked"], revoked)
+        self.assertEqual(retired["decisions"], original["decisions"])
+        self.assertEqual(retired["current"]["status"], "FAILED")
+        retired["workflow"] = merge
+        ledger.append(tip, retired, "Reviewed workflow pin")
+        self.assertTrue(ledger.reserve(self.commit("0.0.3", 3)).startswith("0.0.3-"))
+        self.assertEqual(ledger.read()[1]["decisions"], [])
+
+    def test_retire_revoked_tag_preserves_revocation(self):
+        self.retire(True)
+
+    def test_retire_unclaimed_owner_tag(self):
+        self.retire(False)
+
+    def test_retirement_rejects_extra_revocation_child(self):
+        merge = self.tagged()
+        tip = p.revoke(self.identifier)
+        ledger.append(tip, ledger.read()[1], "Unexpected extra child")
+        self.api["actions/runs/99"]["created_at"] = self.stamp(-61)
+        with self.assertRaisesRegex(ValueError, "Revocation changed"):
+            p.retire_tagged(self.identifier, merge, "expired")
+
+    def test_replaced_verifier(self):
+        tip, state = ledger.read()
+        state["approvalPolicy"]["verifier"] = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI" + "A"*43
+        ledger.append(tip, state, "Changed verifier")
+        with self.assertRaisesRegex(ValueError, "approval policy"):
+            ledger.read()
+
+    def test_wrong_key_and_action(self):
+        d = self.decision()
+        other = self.root / "other"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(other)], check=True)
+        with patch.object(self, "key", other), self.assertRaisesRegex(ValueError, "signature"):
+            self.approve(self.signed(d))
+        d["context"]["action"] = "sign"
+        with self.assertRaisesRegex(ValueError, "scope"):
+            self.approve(self.signed(d))
+
+    def test_signed_publication_recovery(self):
+        merge = self.tagged()
+        self.mock_acceptance(mobile.component("0.0.2", 2, self.source, hashlib.sha256(b"signed").hexdigest(),
+                                              mobile.EXPECTED_CERT))
+        signing = dict(run="100", artifact=77, digest="sha256:" + "7"*64)
+        with patch.object(p, "signing_identity", return_value=signing):
+            publish = self.signed(self.decision("publish"))
+        with self.assertRaises(ValueError):
+            p.finalize(merge, "7", "100")
+        with patch.object(p, "promote_images", side_effect=RuntimeError("interrupted")), self.assertRaises(
+                RuntimeError):
+            p.finalize(merge, "7", "100", publish)
+        tip, state = ledger.read()
+        self.assertEqual(state["publication"]["proof"]["signing"], signing)
+        with self.assertRaisesRegex(ValueError, "Publication"):
+            ledger.terminate(self.identifier, "FAILED", "race")
+        with self.assertRaisesRegex(ValueError, "publication decision"):
+            p.resume_publication(tip)
+        recover = self.signed(self.decision("recover"))
+        mobile.UNSIGNED.unlink()
+        mobile.DEBUG.unlink()
+        with patch.object(p, "promote_images") as promote:
+            result = p.resume_publication(tip, recover)
+            self.assertEqual(result, p.resume_publication(tip))
+            promote.assert_called_once()
+        self.assertFalse(result["active"])
 
 
 class Evidence(unittest.TestCase):
