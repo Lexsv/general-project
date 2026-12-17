@@ -1715,7 +1715,7 @@ test("failed incidents retry independently, completed POSTs and reopens return t
     attempts++;
     if (fail) return Response.json({ output: [answer("unverified")] });
     return transport(...args);
-  });
+  }, undefined, {admission:{requests:3}});
   const at = Date.now() - 90000;
   history(db, [
     {
@@ -1752,6 +1752,8 @@ test("failed incidents retry independently, completed POSTs and reopens return t
     ["completed", null],
   );
   assert.deepEqual((await run()).data, report);
+  assert.equal((await run()).data.limitCode,"daily_requests");
+  assert.equal(db.prepare("SELECT count(*) n FROM daily_requests").get().n,3);
   const detail = "monitoring/detail?eventId=";
   assert.deepEqual(
     (await request(detail + first.eventId)).data.analysis,

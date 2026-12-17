@@ -512,3 +512,20 @@ it("makes no provider request when eligibility changes during the pending checkp
   expect(f.calls).toHaveLength(0);
   expect(f.history[0].interrupted).toBe(true);
 });
+
+it.each(["daily_budget","daily_requests","busy"])("shows %s and stops before a second provider or a batch charge",async limitCode=>{
+  const f=await fixture(()=>Response.json({limitCode,error:"Fixture admission message"},{status:403}));
+  await f.run(hybrid(),[task],Object.assign(()=>"",{saved:()=>true}));
+  expect(f.calls).toHaveLength(1);
+  const run=f.history[0];
+  expect(run.routingResult?.reason).toBe("policy-denied");
+  expect(run.routingResult?.batchConsumed).toMatchObject({tokens:0,usd:0});
+  expect(run.results[0].attempts[0]).toMatchObject({dispatched:false,error:"Fixture admission message"});
+});
+
+it("uses the saved connection under daily limits even with a browser key selected",async()=>{
+  vi.stubGlobal("document",{documentElement:{hasAttribute:(key:string)=>key==="data-server-only"}});
+  const f=await fixture((_url,body)=>answer(body.model,"42"));
+  await f.run(hybrid(),[task],Object.assign(()=>"synthetic",{saved:()=>true}));
+  expect(f.calls.map(c=>c.url)).toEqual(["/api/credentials/openai/request"]);
+});

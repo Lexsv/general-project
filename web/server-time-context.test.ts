@@ -45,3 +45,11 @@ describe('server time in inference requests', () => {
     expect(get.mock.calls.map(([path, options]) => [path, options.cache])).toEqual([[serverTimePath, 'no-store'], [serverTimePath, 'no-store']]);
   });
 });
+
+it('blocks direct cloud generation when daily limits require saved transport', async () => {
+  vi.stubGlobal('window', {});
+  const clock = serverClock();
+  vi.stubGlobal('fetch', async () => Response.json({...clock,serverOnly:true}));
+  await expect(requestClock(undefined,true)).rejects.toThrow('saved server connection');
+  expect(await requestClock()).toEqual(clock);
+});

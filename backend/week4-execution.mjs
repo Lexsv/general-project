@@ -25,6 +25,8 @@ function issueKey(issue) {
 }
 
 // Interactive turns and scheduled commands share this durable execution context.
+import { resolveSessionPersonalization } from "./session-personalization.mjs";
+
 export function createWeek4Execution(db, options = {}) {
   const local = new AsyncLocalStorage();
   const registry = createBuiltInToolRegistry();
@@ -243,6 +245,8 @@ export function createWeek4Execution(db, options = {}) {
             ? row : {...row, needsRefresh:true};
         });
       };
+      const profile = scheduled ? "service:scheduler" :
+        options.admission && (resolveSessionPersonalization(db,session).data?.profileId ?? "general");
       const ctx = service.begin(session, input, currentVersion(), () => tasks?.admit(session, input, scheduled));
       const log = (event, fields) => {
         if (scheduled) options.schedulerLog?.(event, {taskId:session.slice(5), runId:ctx.id, ...fields});
@@ -472,7 +476,7 @@ export function createWeek4Execution(db, options = {}) {
             },
           };
         },
-        within: (fn) => local.run(ctx, fn),
+        within: (fn) => options.admission ? options.admission.within(profile,ctx.id,() => local.run(ctx, fn)) : local.run(ctx, fn),
         tool: async (operation, ensureCurrent) => {
           const target = operation.call.toolId;
           const internal = bindings?.registry.get(target);

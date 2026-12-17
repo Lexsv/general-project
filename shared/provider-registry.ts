@@ -1,5 +1,5 @@
 import { ollamaAdapter } from "./ollama-adapter.ts";
-import { ollamaRoute, ollamaOptions, ollamaNumericOptions, ollamaEmbeddingDimensions, publicOllamaModels, type OllamaModel, type OllamaConnection } from "./ollama-protocol.ts";
+import { ollamaOrigin, ollamaRoute, ollamaOptions, ollamaNumericOptions, ollamaEmbeddingDimensions, publicOllamaModels, type OllamaModel, type OllamaConnection } from "./ollama-protocol.ts";
 import { activeProviders, isActiveProvider } from "./active-providers.ts";
 import {embeddingModels,isEmbeddingModel} from "./embedding-config.ts";
 import {browserCatalogStorage, loadModelCatalog, ModelCatalog, publicCatalogModels, type CatalogStatus, type CatalogStorage} from './model-catalog-storage.ts';
@@ -311,14 +311,14 @@ export function createProviderRegistry(
       const response=await fetchCatalog(ollamaRoute+'/config',{headers:{'X-Day18-UI':'ollama'},credentials:'same-origin',redirect:'error'});
       if(!response.ok)throw Error('Ollama configuration unavailable.');
       const data=await response.json();
-      const url=new URL(data.baseUrl);
-      if(!['http:','https:'].includes(url.protocol)||url.username||url.password||url.search||url.hash||url.pathname!=='/')throw Error('Invalid Ollama origin.');
+      const origin=data.baseUrl==="" ? ollamaRoute : ollamaOrigin(data.baseUrl);
+      if(!origin)throw Error('Invalid Ollama origin.');
       connection=data;
-      return url.origin;
+      return origin;
     }}:{}),
     discover:async(_refresh,endpoint)=>{
       if(options.ollamaDiscover)return options.ollamaDiscover();
-      if(connection?.enabled===false)return [];
+      if(connection?.enabled===false || !connection?.baseUrl)return [];
       const response=await fetchCatalog(ollamaRoute+'/models',{headers:{'X-Day18-UI':'ollama'},credentials:'same-origin',redirect:'error'});
       if(!response.ok)throw Error('Ollama discovery failed. Check OLLAMA_BASE_URL and the server.');
       const data=await response.json();

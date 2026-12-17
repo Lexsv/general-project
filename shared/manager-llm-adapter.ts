@@ -456,7 +456,7 @@ export function createManagerLlmAdapter(input: {
     if (input.providerId !== 'ollama' && !input.transport && !input.useSavedKey && !input.apiKey.trim()) throw new Error('Provider API key is missing.');
     if(input.providerId==='ollama' && tools.length && !input.registry.get('ollama')?.ollamaModel?.(input.model)?.tools) throw Error('The selected Ollama model does not support tools.');
     const body = {...makeBody(messages, tools, output),...(proposal ? await input.proposalFormat?.(onMeter) : {})};
-    const meteredBody = withServerTime(body, await requestClock(input.signal));
+    const meteredBody = withServerTime(body, await requestClock(input.signal, input.providerId !== "ollama" && !input.transport && !input.useSavedKey));
     const estimate = await estimateContextInput(input.model, meteredBody);
     if (proposal && (estimate.estimatedInputTokens ?? Infinity) > (managerContextBudget(input).inputBudget ?? 0)) throw Error("Insufficient budget for the memory proposal schema.");
     const initial = { ...await beginMeter(input.providerId, input.model, meteredBody, pricingEndpoint, prices), requestKind, sentInputTokens: estimate.estimatedInputTokens };

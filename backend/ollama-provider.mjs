@@ -1,4 +1,5 @@
 import {collectProviderStream,nativeStreamFields} from "../shared/provider-stream.ts";
+import { AdmissionDenied } from "./daily-admission.mjs";
 import {plainCompletion,plainFailureReceipt,providerExecutionEvents,wantsExecutionStream} from "./execution-stream.mjs";
 import { defaultProviderRequestTimeoutMs } from "../shared/provider-contract.ts";
 import { executionCapture } from "../shared/execution-evidence.ts";
@@ -9,6 +10,7 @@ import {
   ollamaEmbeddingDimensions,
   ollamaOptions,
   validOllamaModel,
+  ollamaOrigin,
   ollamaRoute,
 } from "../shared/ollama-protocol.ts";
 import { localUiRequest, readConfig } from "./mcp-routes.mjs";
@@ -16,26 +18,17 @@ import { executionSnapshot } from "./knowledge-execution-snapshot.mjs";
 import { recognizedNetworkFailure } from "./knowledge-retrieval-failure.mjs";
 import { embeddingVerificationText, vectorValid } from "./knowledge-vector-contracts.ts";
 
-export function ollamaBaseUrl(
-  value = process.env.OLLAMA_BASE_URL ?? "http://127.0.0.1:11434",
-) {
-  const url = new URL(value);
-  if (
-    !["http:", "https:"].includes(url.protocol) ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash ||
-    url.pathname !== "/" ||
-    /(^|\.)ollama\.com$/i.test(url.hostname)
-  )
+export function ollamaBaseUrl(value = process.env.OLLAMA_BASE_URL) {
+  const origin = ollamaOrigin(value);
+  if (!origin)
     throw new OllamaValidationError(
       "OLLAMA_BASE_URL must be a local Ollama origin without credentials, path, query or fragment.",
     );
-  return url.origin;
+  return origin;
 }
 export function createOllamaProvider({
   baseUrl,
+  admission,
   fetcher = fetch,
   timeoutMs = defaultProviderRequestTimeoutMs,
 } = {}) {
@@ -48,8 +41,17 @@ export function createOllamaProvider({
   async function call(path, body, signal, diagnostics, stream) {
     if (!base)
       throw new OllamaValidationError(
-        "Invalid OLLAMA_BASE_URL. Configure a trusted local Ollama origin on the backend.",
+        "Ollama is disabled or unconfigured. Set an approved origin in Providers or OLLAMA_BASE_URL.",
       );
+    signal?.throwIfAborted();
+    if (admission && (path === "/api/chat" || path === "/api/embed")) {
+      const hold = admission.reserve("ollama", body, true);
+      try { return await send(path,body,signal,diagnostics,stream); }
+      finally { hold.release(); hold.settle(); }
+    }
+    return send(path,body,signal,diagnostics,stream);
+  }
+  async function send(path,body,signal,diagnostics,stream) {
     const upstream = await fetcher(base + path, {
       method: body === undefined ? "GET" : "POST",
       headers: { "Content-Type": "application/json" },
@@ -101,7 +103,8 @@ export function createOllamaProvider({
   const embeddingProbes = new Map();
   const requestEmbedding = (model, input) => call("/api/embed", { model, input, truncate: false });
   async function probeEmbeddingDimensions(model) {
-    const response = await requestEmbedding(model, [embeddingVerificationText]);
+    const probe = () => requestEmbedding(model, [embeddingVerificationText]);
+    const response = admission ? await admission.within("service:catalog",crypto.randomUUID(),probe) : await probe();
     const vector = response?.embeddings?.[0];
     if (response?.model !== model || !Array.isArray(response.embeddings) ||
         response.embeddings.length !== 1 || !vector?.length || !vectorValid(vector, vector.length)) {
@@ -148,7 +151,7 @@ export function createOllamaProvider({
       try { models.push(await withEmbeddingDimensions(metadata, item.digest)); }
       catch (error) {
         // One unavailable embedding model must not hide the rest of the catalog.
-        if (!(error instanceof OllamaValidationError) && !recognizedNetworkFailure(error)) throw error;
+        if (!(error instanceof OllamaValidationError) && !(error instanceof AdmissionDenied) && !recognizedNetworkFailure(error)) throw error;
         models.push(metadata);
       }
     }
@@ -248,6 +251,7 @@ export function createOllamaProvider({
 
       return { status: 200, body: data };
     } catch (error) {
+      if (error instanceof AdmissionDenied) return error.reply;
       const timeout = error?.name === "TimeoutError",
         cancelled = signal?.aborted && !timeout;
       const message = timeout

@@ -51,7 +51,7 @@ export async function verifyConsoleModel(key: string, plan: ConsoleVerificationP
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30000);
   try {
-    const response = await fetcher(consoleTransportUrl(plan.endpoint), { method: "POST", redirect: "error", credentials: "omit", signal: controller.signal, headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` }, body: JSON.stringify(withServerTime(body, await requestClock(controller.signal))) });
+    const response = await fetcher(consoleTransportUrl(plan.endpoint), { method: "POST", redirect: "error", credentials: "omit", signal: controller.signal, headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` }, body: JSON.stringify(withServerTime(body, await requestClock(controller.signal, true))) });
     if (response.status === 401) return "Authentication failed (401). Check the key privately. Model: not verified.";
     if (response.status === 403) return "Authentication: not established. Model access or permission denied (403).";
     if (response.status === 400 || response.status === 422) return `Authentication: not established. Model request rejected (${response.status}); check model and request compatibility.`;

@@ -1,37 +1,31 @@
 import { randomUUID } from "node:crypto";
-import { createOllamaProvider, ollamaBaseUrl } from "./ollama-provider.mjs";
+import { createOllamaProvider } from "./ollama-provider.mjs";
 import { localUiRequest, readConfig } from "./mcp-routes.mjs";
 import { defaultProviderRequestTimeoutMs } from "../shared/provider-contract.ts";
 import {
   ollamaRoute,
+  ollamaOrigin,
   OllamaValidationError,
   validOllamaModel,
 } from "../shared/ollama-protocol.ts";
-
-function origin(input) {
-  try {
-    return ollamaBaseUrl(input);
-  } catch {
-    return "";
-  }
-}
 
 // The provider identity and native API paths stay fixed. Only an operator can
 // expand the set of permitted origins. Never store credentials in SQLite.
 export function createOllamaConnection(
   db,
   {
-    baseUrl,
+    baseUrl = process.env.OLLAMA_BASE_URL,
     allowedOrigins = process.env.OLLAMA_ALLOWED_ORIGINS ?? "",
     store,
+    admission,
     fetcher = fetch,
     changed,
     authorized,
   },
 ) {
-  const initial = origin(baseUrl);
+  const initial = ollamaOrigin(baseUrl) ?? "";
   const allowed = new Set(
-    [initial, ...allowedOrigins.split(",").map((s) => origin(s.trim()))].filter(
+    [initial, ...allowedOrigins.split(",").map(ollamaOrigin)].filter(
       Boolean,
     ),
   );
@@ -56,7 +50,7 @@ export function createOllamaConnection(
     try {
       settings = JSON.parse(row.settings);
     } catch {
-      settings = { ...defaults, enabled: false };
+      settings = null;
     }
   }
   const valid = (s) =>
@@ -79,20 +73,21 @@ export function createOllamaConnection(
           settings.credentialId,
         )
       : settings?.credentialId === undefined;
-  if (
+  if (row && (
     !valid(settings) ||
     !boundCredential ||
     Object.keys(settings).some(
       (k) => !Object.hasOwn(defaults, k) && k !== "credentialId",
     )
-  )
-    settings = { ...defaults, enabled: false };
+  ))
+    settings = { ...defaults, baseUrl: "", enabled: false };
   const view = () => {
     const { credentialId, ...config } = settings;
     return { ...config, revision, hasCredential: !!credentialId };
   };
   function connect(config, lifetime, draftKey) {
     return createOllamaProvider({
+      admission,
       baseUrl: config.baseUrl,
       timeoutMs: config.timeoutMs,
       fetcher: async (url, init) => {
@@ -130,12 +125,12 @@ export function createOllamaConnection(
       return reply(409, { error: "Settings changed. Reopen the connection." });
     if (
       typeof config.baseUrl !== "string" ||
-      !(config.baseUrl = origin(config.baseUrl)) ||
+      !(config.baseUrl = ollamaOrigin(config.baseUrl)) ||
       !allowed.has(config.baseUrl)
     )
       return reply(400, {
         error:
-          "Use a backend-approved Ollama origin without credentials, path, query or fragment.",
+          "Use an origin approved in OLLAMA_BASE_URL or OLLAMA_ALLOWED_ORIGINS, without credentials, path, query or fragment.",
       });
     if (
       !valid(config) ||
@@ -177,7 +172,7 @@ export function createOllamaConnection(
         if (!authorized(req) || signal.aborted)
           return reply(403, { error: "Access denied." });
         if (!save) return reply(200, { models: available });
-        if (config.enabled && !available.some((m) => m.id === config.model))
+        if (config.enabled && config.model && !available.some((m) => m.id === config.model))
           return reply(422, {
             error:
               "Select an installed local chat model. No alternative was selected.",
@@ -268,8 +263,8 @@ export function createOllamaConnection(
         }
         return true;
       }
-      if (!settings.enabled) {
-        reply(503, { error: "Ollama is disabled. Check Providers." });
+      if (!settings.enabled || !settings.baseUrl) {
+        reply(503, { error: "Ollama is disabled or unconfigured. Check Providers." });
         return true;
       }
       return provider.route(req, path, reply, interactiveSignal, openStream);

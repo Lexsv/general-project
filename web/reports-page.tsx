@@ -8,7 +8,8 @@ const reports: ReadonlyArray<{ day: number; title?: string; url?: string }> = [
   { day: 30, title: "Model Routing & Budget Optimization", url: new URL("../docs/day30/model-routing.html", import.meta.url).href },
   { day: 31 }, { day: 32 },
   { day: 33, title: "Monitoring & AI-Assisted Troubleshooting", url: new URL("../docs/day33/monitoring.html", import.meta.url).href },
-  ...[34, 35].map(day => ({ day })),
+  { day: 34, title: "Reliability & Cost Controls", url: new URL("../docs/day34/reliability-cost.html", import.meta.url).href },
+  { day: 35 },
 ];
 
 export function ReportsPage() {

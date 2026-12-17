@@ -269,12 +269,20 @@ required. Confirm private network reachability from the staging containers.
 The registry has one native `ollama` identity shared by the existing
 application, chat, worker, embedding and Manager paths. The first save
 creates a persistent connection under that identity. Subsequent saves edit
-the same connection. Existing installations without a saved row continue
-to use `OLLAMA_BASE_URL`. Optional `OLLAMA_ALLOWED_ORIGINS` is a comma-separated
-operator list of additional approved private origins. The UI can switch
-between approved destinations without a rebuild. Expanding the allowlist
-is an operator decision. Removing a saved origin disables that connection
-on the next backend start.
+the same connection. The backend uses the saved SQLite URL first, provided
+it is still approved. Without a saved row, `OLLAMA_BASE_URL` supplies the
+initial URL. If unset, the connection starts unconfigured and sends no
+requests. `OLLAMA_ALLOWED_ORIGINS` is a comma-separated operator list of
+additional approved private origins. Both Compose files pass these settings
+only to the backend. Use a host reachable from the backend container.
+Container loopback points to the container itself. On Docker Desktop use
+the host gateway name for a host service, or use the approved private
+network address for a remote service.
+
+Recreate the backend after changing its environment. Switching between
+approved origins in Providers requires no restart or rebuild. Removing a
+saved origin from both settings disables that connection on the next
+backend start without silently redirecting requests to another server.
 
 1. In **Providers**, select **Add Ollama connection** or open the existing
    connection settings. Set the display name, approved base URL, authentication,
@@ -291,9 +299,13 @@ on the next backend start.
    followed by Save disables this connection and removes its separate credential.
 3. **Test connection** requests the installed catalog and model metadata
    with a 30-second upper bound. It sends no inference and changes no settings.
-   Select an installed local model marked Tools. Save revalidates enabled
-   configurations, clears stale catalog state and cancels superseded local
-   operations. Standard model discovery can still make existing embedding
+   Save can verify and store the URL without selecting a preferred model.
+   A changed URL clears the draft model and proxy credential. No model
+   is chosen automatically. Select an installed Tools model separately
+   for Manager use. Save verifies enabled connections and any selected
+   model before replacing the previous configuration, clears stale catalog
+   state and cancels superseded local operations. A failed probe leaves
+   the prior connection intact. Standard discovery can still make embedding
    dimension probes. Disabling works offline without testing the connection.
 4. In **AI Configuration → Manager Chat**, choose Ollama. A compatible
    preferred model is preselected when switching providers. If already on

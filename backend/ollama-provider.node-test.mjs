@@ -1,5 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createSessionServer } from "../tests/admin-server.mjs";
 import { createOllamaProvider, ollamaBaseUrl } from "./ollama-provider.mjs";
 import { createSavedProviderTransport } from "./credentials.mjs";
 import { createProviderRegistry } from "../shared/provider-registry.ts";
@@ -647,6 +653,81 @@ test("native auxiliary schemas retain the selected model and tool call identitie
   assert.notEqual(a.toolCalls[0].id, b.toolCalls[0].id);
 });
 
+test("an empty origin never dispatches to a default Ollama server", async () => {
+  let calls = 0;
+  const provider = createOllamaProvider({ baseUrl: "", fetcher: () => calls++ });
+  await assert.rejects(provider.discover(), /unconfigured/);
+  assert.equal((await provider.request(request)).status, 422);
+  assert.equal(calls, 0);
+});
+
+test("URL-only save switches native HTTP discovery and chat, survives restart and respects revocation", async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "ollama-url-"));
+  const db = join(folder, "sessions.sqlite");
+  const calls = [];
+  const upstream = createServer((req, res) => {
+    calls.push(req.url);
+    req.resume();
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({
+      "/api/tags": {models: [{name: request.model}]},
+      "/api/show": metadata,
+      "/api/chat": result,
+    }[req.url]));
+  });
+  let app;
+  t.after(async () => {
+    await app?.[Symbol.asyncDispose]();
+    await upstream[Symbol.asyncDispose]();
+    rmSync(folder, {recursive:true, force:true});
+  });
+  async function listen(server) {
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    return "http://127.0.0.1:" + server.address().port;
+  }
+  const origin = await listen(upstream);
+  async function start(baseUrl, allowedOrigins) {
+    await app?.[Symbol.asyncDispose]();
+    app = createSessionServer(db, {
+      dataDir: folder, ollamaBaseUrl: baseUrl, ollamaAllowedOrigins: allowedOrigins,
+    });
+    const host = await listen(app);
+    return async (path, method = "GET", body) => {
+      const res = await fetch(host + "/api/providers/ollama/" + path, {
+        method, headers: {origin: host, "X-Day18-UI": "ollama", "Content-Type": "application/json"},
+        body: JSON.stringify(body), signal: AbortSignal.timeout(5000),
+      });
+      return {status:res.status, data:await res.json()};
+    };
+  }
+  let api = await start("", origin);
+  const {hasCredential, ...initial} = (await api("config")).data;
+  assert.equal(initial.baseUrl, "");
+  assert.equal(initial.model, "");
+  assert.equal((await api("models")).status, 503);
+  assert.deepEqual(calls, []);
+  const draft = {...initial, baseUrl: origin + "/"};
+  const saved = await api("config", "PUT", draft);
+  assert.equal(saved.status, 200);
+  assert.equal(saved.data.baseUrl, origin);
+  assert.equal(saved.data.model, "");
+  assert.equal(saved.data.revision, 1);
+  assert.deepEqual(calls, ["/api/tags", "/api/show"]);
+  assert.equal((await api("request", "POST", request)).data.message.content, result.message.content);
+  assert.equal(calls.at(-1), "/api/chat");
+  api = await start("http://other.invalid", origin);
+  assert.equal((await api("config")).data.baseUrl, origin);
+  assert.equal((await api("models")).data.baseUrl, origin);
+  assert.equal((await api("request", "POST", request)).status, 200);
+  assert.equal(calls.at(-1), "/api/chat");
+  const count = calls.length;
+  api = await start("http://other.invalid", "");
+  assert.equal((await api("config")).data.enabled, false);
+  assert.equal((await api("request", "POST", request)).status, 503);
+  assert.equal(calls.length, count);
+});
+
 test("discovery keeps every installed model and rejects embedding-only generation before chat", async () => {
   const entries = [
     ["chat-looking:small", ["embedding"]],
@@ -656,6 +737,7 @@ test("discovery keeps every installed model and rejects embedding-only generatio
   ];
   const calls = [];
   const service = createOllamaProvider({
+    baseUrl: "http://fixture.invalid",
     fetcher: async (url, options) => {
       calls.push(url);
       if (url.endsWith("/api/tags"))

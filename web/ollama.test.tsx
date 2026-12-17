@@ -397,7 +397,9 @@ it("separates native failure attribution from proxy fallback decisions", async (
   const { routingOutcome } = await import("../shared/experiment-routing");
   for (const [proxyStatus, upstreamStatus, nativeFailure, category, reason] of [
     [502,429,undefined,"rate_limit","recoverable"],
-    [502,401,undefined,"authentication","recoverable"],
+    [502,401,undefined,"authentication","policy-denied"],
+    [502,402,undefined,"payment","policy-denied"],
+    [502,403,undefined,"permission","policy-denied"],
     [503,null,"transport","transport","recoverable"],
     [422,200,"protocol","malformed_response","ambiguous"],
     [409,null,"cancelled","cancelled","ambiguous"],

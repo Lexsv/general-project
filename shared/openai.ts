@@ -88,7 +88,7 @@ async function respondInternal(
     };
     onDispatch(body);
     const stream = !request.schema && request.stream;
-    const dispatched = withServerTime({...body,...(stream && nativeStreamFields("responses"))}, await requestClock(deadline.signal));
+    const dispatched = withServerTime({...body,...(stream && nativeStreamFields("responses"))}, await requestClock(deadline.signal, true));
     const requestBody = JSON.stringify(dispatched);
       capture.request({provider:"openai",model:request.settings.model,method:"POST",endpoint,body:JSON.parse(requestBody)});
     deadline.signal.throwIfAborted();

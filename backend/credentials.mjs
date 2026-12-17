@@ -1,3 +1,4 @@
+import { AdmissionDenied } from "./daily-admission.mjs";
 import {collectProviderStream,nativeStreamFields} from "../shared/provider-stream.ts";
 import {plainCompletion,plainFailureReceipt,providerExecutionEvents,wantsExecutionStream} from "./execution-stream.mjs";
 import { defaultProviderRequestTimeoutMs } from "../shared/provider-contract.ts";
@@ -46,10 +47,11 @@ export class MacKeychainStore {
 }
 
 // Internal transport; its result contains only sanitized response data or errors.
-export function createSavedProviderTransport(store = new MacKeychainStore(), fetcher = fetch, waitForPending = async () => {}, clock = serverClock, ollama = createOllamaProvider({fetcher})) {
+export function createSavedProviderTransport(store = new MacKeychainStore(), fetcher = fetch, waitForPending = async () => {}, clock = serverClock, ollama = createOllamaProvider({fetcher}), admission) {
   return async (provider, value, isCurrent = () => true, signal, dispatchGuard, diagnostics, stream) => {
     if(provider==='ollama')return ollama.request(withServerTime(value,clock()),isCurrent,signal,dispatchGuard,diagnostics,stream);
     if (typeof provider !== 'string' || !Object.hasOwn(endpoints, provider)) return { status: 404, body: { error: 'Unsupported saved-key provider.' } };
+    let hold;
     try {
       await waitForPending(provider);
       const saved = await store.status(provider);
@@ -68,20 +70,26 @@ export function createSavedProviderTransport(store = new MacKeychainStore(), fet
       const dispatch=()=>{
         signal?.throwIfAborted();
         diagnostics?.request(executionSnapshot({provider,model:value.model,method:"POST",endpoint:endpoints[provider],body:JSON.parse(requestBody)},key));
+        hold = admission?.reserve(provider, JSON.parse(requestBody));
         return fetcher(endpoints[provider], { method:'POST', redirect:'error', signal:signal ?? AbortSignal.timeout(defaultProviderRequestTimeoutMs), headers:{'Content-Type':'application/json',Authorization:`Bearer ${key}`}, body:requestBody });
       };
       const upstream = await (dispatchGuard ? dispatchGuard(dispatch) : dispatch());
       const response = stream ? await collectProviderStream(upstream,protocol,stream,signal,key) : upstream;
       diagnostics?.response({provider,model:value.model,status:response.status,representation:"body-not-captured"});
       if (!response.ok) { const data = await response.json().catch(() => null); if(data!==null)diagnostics?.response(executionSnapshot({provider,model:value.model,status:response.status,representation:'json',body:data},key)); return { status:502, ...(signal ? {retryAfterMs:retryAfterMs(response.headers?.get('Retry-After') ?? null,Date.now())} : {}), body:{error:`Provider request failed (${response.status}).`,providerError:providerError(response.status,data),usage:providerUsageReceipt(data?.usage),retryAfter:httpFailure(response.status,undefined,response.headers?.get("retry-after")).retryAfter,...(data?.model===value.model && !value.model.includes(key) && {model:value.model}),...(["default","standard","auto"].includes(data?.service_tier) ? {service_tier:data.service_tier} : data?.service_tier != null ? {service_tier:"unknown"} : {})} }; }
-      const serialized=JSON.stringify(await response.json());
+      const data = await response.json();
+      hold?.settle(data);
+      const serialized=JSON.stringify(data);
       diagnostics?.response(executionSnapshot({provider,model:value.model,status:response.status,representation:'json',body:JSON.parse(serialized)},key));
       return {status:200,body:JSON.parse(serialized.split(JSON.stringify(key).slice(1,-1)).join('[redacted]'))};
-    } catch { return { status:503, body:{error:'Saved credential operation unavailable.'} }; }
+    } catch (error) {
+      if (error instanceof AdmissionDenied) return error.reply;
+      return { status:503, body:{error:'Saved credential operation unavailable.'} };
+    } finally { hold?.release(); }
   };
 }
 
-export function createCredentialRoutes(store = new MacKeychainStore(), fetcher = fetch) {
+export function createCredentialRoutes(store = new MacKeychainStore(), fetcher = fetch, admission) {
   const statuses = new Map();
   let openAIModels;
   const modelIds = (data, key) => {
@@ -106,7 +114,7 @@ export function createCredentialRoutes(store = new MacKeychainStore(), fetcher =
     queues.set(provider, pending);
     return pending;
   };
-  const requestSavedProvider = createSavedProviderTransport(store, fetcher, async provider => { await (queues.get(provider) ?? Promise.resolve()).catch(() => {}); });
+  const requestSavedProvider = createSavedProviderTransport(store, fetcher, async provider => { await (queues.get(provider) ?? Promise.resolve()).catch(() => {}); }, undefined, undefined, admission);
   const snapshot = async (provider) => ({ saved: await store.status(provider), verification: statuses.get(provider)?.verification ?? 'unchecked', ...(statuses.get(provider)?.reason ? { reason: statuses.get(provider).reason } : {}) });
   const forget = async (provider) => {
     // Invalidate immediately, before waiting for a save already in progress.
@@ -143,17 +151,24 @@ export function createCredentialRoutes(store = new MacKeychainStore(), fetcher =
     await (queues.get('openai')??Promise.resolve());
     const revision=generation('openai'),key=await store.read('openai');
     if(!key||generation('openai')!==revision)return {status:401};
-    const response=await fetcher('https://api.openai.com/v1/embeddings',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(90000)});
-    let body=null;
-    if(response.ok) {
-      try { body=await response.json(); }
-      catch(error) {
-        if(error instanceof SyntaxError)
-          throw new IndependentRetrievalFailure('OpenAI embedding response could not be decoded.',502);
-        throw error;
+    let hold;
+    try {
+      hold = admission?.reserve("openai",payload);
+      const response=await fetcher('https://api.openai.com/v1/embeddings',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(90000)});
+      let body=null;
+      if(response.ok) {
+        try { body=await response.json(); }
+        catch(error) {
+          if(error instanceof SyntaxError)
+            throw new IndependentRetrievalFailure('OpenAI embedding response could not be decoded.',502);
+          throw error;
+        }
       }
-    }
-    return {status:response.status,body};
+      return {status:response.status,body};
+    } catch (error) {
+      if (error instanceof AdmissionDenied) return error.reply;
+      throw error;
+    } finally { hold?.release(); }
   }
   const route = async (req, path, reply, interactiveSignal, openStream) => {
     const match = path.match(/^\/api\/credentials(?:\/([a-z-]+)(?:\/(verify|request|models|reveal))?)?$/);
@@ -245,11 +260,19 @@ export function createCredentialRoutes(store = new MacKeychainStore(), fetcher =
       const payload = verificationPlan?.protocol === 'responses'
         ? {model:value.model,store:false,input:[{role:'user',content:'OK'}],max_output_tokens:1}
         : {model:value.model,messages:[{role:'user',content:'OK'}],max_tokens:1};
-      const response = await fetcher(target, {
-        method: operation === 'verify' && provider === 'openai' ? 'GET' : 'POST', redirect: 'error', signal: AbortSignal.timeout(30000),
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-        ...(operation === 'verify' && provider === 'openai' ? {} : { body: JSON.stringify(withServerTime(payload, serverClock())) }),
-      });
+      const probe = provider === "openai" ? undefined : withServerTime(payload,serverClock());
+      // Only this managed, one-token Console verification uses legacy max_tokens.
+      const verification = probe && admission?.reserve(provider, probe.max_tokens === 1
+        ? {...probe,max_tokens:undefined,max_completion_tokens:1} : probe);
+      let response;
+      try {
+        response = await fetcher(target, {
+          method: probe ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(30000),
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+          ...(probe && {body:JSON.stringify(probe)}),
+        });
+        if (verification && response.ok) verification.settle(await response.json().catch(()=>null));
+      } finally { if (verification) verification.release(); }
       if (operation === 'verify') {
         if (generation(provider) !== revision) { reply(409, { error: 'Credential operation superseded.' }); return true; }
         if (!response.ok) {
@@ -274,6 +297,10 @@ export function createCredentialRoutes(store = new MacKeychainStore(), fetcher =
         record(result); reply(200, result); return true;
       }
     } catch (error) {
+      if (error instanceof AdmissionDenied && generation(provider) === revision) {
+        record({verification:"unchecked"});
+        reply(error.reply.status,error.reply.body); return true;
+      }
       if (generation(provider) !== revision) { reply(409, { error: 'Credential operation superseded.' }); return true; }
       if (operation === 'verify') {
         const result = { saved: await store.status(provider).catch(() => true), verification: 'retryable', reason: error?.name === 'TimeoutError' || error?.name === 'AbortError' ? 'timeout' : 'network-or-store' };

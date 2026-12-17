@@ -87,6 +87,8 @@ it("keeps earlier Reports available next to Day 33", () => {
     "Model Routing",
     "Day 33",
     "Monitoring &amp; AI-Assisted Troubleshooting",
+    "Day 34",
+    "Reliability &amp; Cost Controls",
     "Day 35",
   ])
     expect(view).toContain(text);

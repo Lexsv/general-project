@@ -1,3 +1,4 @@
+import { AdmissionDenied } from "./daily-admission.mjs";
 import { localUiRequest } from "./mcp-routes.mjs";
 import { input } from "./access.mjs";
 import { periods, levels, components } from "../shared/monitoring.ts";
@@ -15,6 +16,7 @@ import { analyzeMonitoring, BudgetExceeded } from "./monitoring-analysis.mjs";
 
 export function monitoringRoutes({
   db,
+  admission,
   snapshot,
   ollama,
   monitoring,
@@ -148,7 +150,7 @@ export function monitoringRoutes({
         if (!selected) return send(404, { error: "Incident unavailable." });
         if (selected.event) {
           const stored = incidents.read(selected.event, selected.legacy);
-          if (stored) return send(200, stored);
+          if (stored) { admission?.cached(); return send(200, stored); }
           // A server receipt may already be saved under its attempt identity.
           if (
             selected.event.operation === "request" &&
@@ -205,6 +207,7 @@ export function monitoringRoutes({
         hasMore: rows.length > offset + limit,
       });
     } catch (error) {
+      if (error instanceof AdmissionDenied) return send(error.reply.status,error.reply.body);
       if (error instanceof BudgetExceeded)
         return send(422, {
           code: "budget_exceeded",

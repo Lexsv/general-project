@@ -175,9 +175,38 @@ it("does not restore removed connections from historical custom-provider storage
   } finally {vi.unstubAllGlobals();}
 });
 
-import { OllamaSettings } from "./ollama-connection";
+import { canSaveOllama, OllamaSettings } from "./ollama-connection";
 import { ollamaModel, type OllamaConnection } from "../shared/ollama-protocol";
 import { aiAssignmentProblem } from "../shared/ai-configuration-capabilities";
+
+it("allows saving an edited Ollama URL before model selection and guards invalid drafts", () => {
+  const edit: OllamaConnection = {
+    type: "ollama", name: "Local", enabled: true, model: "", revision: 1,
+    baseUrl: "http://inference.local:8100/", timeoutMs: 30000,
+    authentication: "network", hasCredential: false,
+  };
+  expect(canSaveOllama(edit, "")).toBe(true);
+  for (const baseUrl of ["", "not a url", "http://local/api", "http://local?x", "https://ollama.com"])
+    expect(canSaveOllama({ ...edit, baseUrl }, "")).toBe(false);
+  expect(canSaveOllama({ ...edit, timeoutMs: 0 }, "")).toBe(false);
+  expect(canSaveOllama({ ...edit, authentication: "bearer" }, "")).toBe(false);
+});
+
+it("clears a previous catalog when no approved Ollama URL is configured", async () => {
+  const config = {baseUrl:"https://old.invalid", enabled:true, revision:0};
+  const fetcher = vi.fn<typeof fetch>(async path => Response.json(String(path).endsWith("/config") ?
+    config : {baseUrl:config.baseUrl,models:[ollamaModel("fixture:test",{capabilities:["completion"]})]}));
+  const registry = createProviderRegistry(undefined, {}, {catalogFetch:fetcher,catalogStorage:()=>undefined});
+  const provider = registry.get("ollama")!;
+  await provider.discover!();
+  expect(provider.catalog()).toEqual(["fixture:test"]);
+  config.baseUrl = "";
+  await provider.discover!();
+  expect(provider.catalog()).toEqual([]);
+  expect(provider.baseUrl?.()).toBeUndefined();
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(renderToStaticMarkup(<Providers model="" registry={registry}/>)).toContain("Add Ollama connection");
+});
 
 it("renders editable private Ollama settings and preserves the server proxy endpoint across changes",async()=>{
   const data:OllamaConnection={type:"ollama",name:"Private inference",enabled:true,model:"fixture:test",baseUrl:"https://private.invalid",timeoutMs:90000,authentication:"network",hasCredential:false,revision:0};

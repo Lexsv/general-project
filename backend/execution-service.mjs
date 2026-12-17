@@ -611,7 +611,8 @@ export class ExecutionService {
             await events.onEvent(event);
           }});
           lastResponse = reply;
-          const status = reply.body?.providerError?.status ?? reply.status;
+          const upstream = provider === "ollama" ? nativeReceipt(reply.body).httpStatus : reply.body?.providerError?.status;
+          const status = [401,402,403].includes(upstream) ? upstream : reply.body?.providerError?.status ?? reply.status;
           if (initialMeter) {
             attemptMeter = finishMeter(initialMeter,reply.body,activeProviderEndpoints[provider]);
             if (provider === "ollama" && reply.status >= 400) Object.assign(attemptMeter, nativeReceipt(reply.body));
@@ -627,7 +628,7 @@ export class ExecutionService {
           // available to the existing adapter and its narrowly scoped recovery logic.
           if (status >= 400) {
             const failure = new OperationFailure(
-              statusCode(status),
+              reply.body?.limitCode ?? statusCode(status),
               reply.retryAfterMs,
             );
             throw failure;

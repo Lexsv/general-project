@@ -94,7 +94,7 @@ export function Providers({ model, openAISettings: _oldOpenAISettings, openCodeS
   const builtins = registry.executionOptions(id=>!!credentialStates[id as SavedProvider]?.saved)
     .map(p=>({id:p.id as BuiltinId,name:p.label,endpoint:registry.originalEndpointFor(p.id)??"",subtitle:p.id==="opencode-console"?"Pay as you go":""}));
   const local=registry.get("ollama")?.connection?.();
-  const localStatus=local?.enabled===false ? "Disabled" : local?.authentication==="bearer" ? "Local inference · HTTPS proxy" : "Local inference · no API key";
+  const localStatus=local?.baseUrl==="" ? "Not configured" : local?.enabled===false ? "Disabled" : local?.authentication==="bearer" ? "Local inference · HTTPS proxy" : "Local inference · no API key";
   const localBusy=registry.catalogStatus('ollama').state==='refreshing';
   const refreshLocal=()=>refreshModels('ollama');
   const [forgetError, setForgetError] = useState("");
@@ -309,7 +309,7 @@ export function Providers({ model, openAISettings: _oldOpenAISettings, openCodeS
                 {selectedId === "ollama" ? <Typography variant="body2">{localStatus}</Typography> : <CredentialIndicator plain provider={connection.name} showProvider={false} status={selectedCredential} />}
               </Stack>
               <Stack direction="row" spacing={0.5}>
-                {selectedId === "ollama" && <IconButton disabled={localBusy || local?.enabled===false} aria-label="Refresh Ollama models" onClick={()=>void refreshLocal()}><Refresh/></IconButton>}
+                {selectedId === "ollama" && <IconButton disabled={localBusy || local?.enabled===false || local?.baseUrl===""} aria-label="Refresh Ollama models" onClick={()=>void refreshLocal()}><Refresh/></IconButton>}
                 {savedProviders.includes(refreshId) && <Tooltip title={selectedCredential.saved ? "Refresh model catalog (no inference)" : "Save an API key to refresh models"}>
                   <span><IconButton size="small" aria-label={`Refresh ${connection.name} models`}
                     aria-busy={refreshBusy}
@@ -331,7 +331,8 @@ export function Providers({ model, openAISettings: _oldOpenAISettings, openCodeS
                   <Typography component="dd" variant="body2" sx={{m:0,overflowWrap:"anywhere"}}>{value}</Typography>
                 </Box>)}
             </Stack>
-            {selectedId === "ollama" && local?.enabled===false ? <Typography variant="body2" role="status">Ollama is disabled. Edit settings to enable this connection.</Typography> : <>
+            {selectedId === "ollama" && local?.baseUrl==="" ? <Typography variant="body2" role="status">Configure a backend-approved API base URL in Ollama settings.</Typography> :
+            selectedId === "ollama" && local?.enabled===false ? <Typography variant="body2" role="status">Ollama is disabled. Edit settings to enable this connection.</Typography> : <>
             <Typography variant="body2" role="status">{catalogStatusText(registry.catalogStatus(selectedId))}</Typography>
             <Typography variant="caption" color="text.secondary">Last successful refresh: {registry.catalogStatus(selectedId).lastSuccess === undefined ? 'Never' : new Date(registry.catalogStatus(selectedId).lastSuccess!).toISOString()}</Typography>
             </>}

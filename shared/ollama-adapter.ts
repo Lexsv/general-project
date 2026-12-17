@@ -91,6 +91,7 @@ export function ollamaAdapter(
         failure.proxyStatus = response.status;
         return {
           ...metrics,
+          ...(data?.limitCode && response.status === 403 && {dispatched:false}),
           status: timeout ? "timed-out" : "failed",
           text:
             typeof data?.message?.content === "string"

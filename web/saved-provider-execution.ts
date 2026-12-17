@@ -34,6 +34,8 @@ export async function executeWithSavedProvider(provider: string, settings: Setti
     const billing = {evidence, ...responseBilling(provider, data)};
     if (!response.ok) {
       const failure = proxyResponseFailure(response.status, data, response.headers?.get("retry-after"));
+      if (response.status === 403 && data?.limitCode && typeof data.error === "string")
+        return {...billing, failure, status:"failed", text:"", error:data.error, dispatched:false, ms:performance.now()-started};
       if (routed && !data?.providerError?.status && failure.category==="service")
         return {...billing,status:"failed",text:"",error:"Saved credential transport returned an unclassified failure.",ms:performance.now()-started};
       return {...billing, failure, status:"failed", text:"", error:`Saved provider request failed (${failure.httpStatus}). ${failure.summary}`, ms:performance.now()-started};

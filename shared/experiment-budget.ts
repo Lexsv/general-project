@@ -37,12 +37,14 @@ export function requestQuote(
   return { input, output, usd };
 }
 
-// Create once per explicit batch. Callers await each dispatch before routing another question.
+// Create once per explicit batch. A quote is held through asynchronous dispatch.
 export class ExperimentBudget {
   readonly maxCostUsd?: number;
   readonly maxTotalTokens?: number;
   private chargedTokens = 0;
   private chargedUnits = 0n;
+  private heldTokens = 0;
+  private heldUnits = 0n;
   private readonly capUnits?: bigint;
   private unknownUsd = false;
   private observedUnits = 0n;
@@ -88,14 +90,41 @@ export class ExperimentBudget {
       return "unknown-price";
     if (
       this.maxTotalTokens !== undefined &&
-      this.chargedTokens + q.input + q.output > this.maxTotalTokens
+      this.chargedTokens + this.heldTokens + q.input + q.output > this.maxTotalTokens
     )
       return "token-budget";
     if (
       this.capUnits !== undefined &&
-      this.chargedUnits + moneyUnits(q.usd!) > this.capUnits
+      this.chargedUnits + this.heldUnits + moneyUnits(q.usd!) > this.capUnits
     )
       return "cost-budget";
+  }
+
+  get overLimit() {
+    return (this.capUnits !== undefined && this.chargedUnits + this.heldUnits > this.capUnits) ||
+      (this.maxTotalTokens !== undefined && this.chargedTokens + this.heldTokens > this.maxTotalTokens);
+  }
+
+  reserve(quote: Quote) {
+    const q = { ...quote };
+    const denial = this.check(q);
+    if (denial) return denial;
+    const units = moneyUnits(q.usd ?? 0);
+    const count = q.input + q.output;
+    this.heldUnits += units;
+    this.heldTokens += count;
+    let open = true;
+    const cancel = () => {
+      if (!open) return false;
+      open = false;
+      this.heldUnits -= units;
+      this.heldTokens -= count;
+      return true;
+    };
+    return { cancel, settle: (receipt: Receipt, uncertain: boolean) => {
+      if (!cancel()) throw Error("Reservation already closed.");
+      return this.reconcile(q, receipt, uncertain);
+    }};
   }
 
   reconcile(q: Quote, receipt: Receipt, uncertain: boolean) {

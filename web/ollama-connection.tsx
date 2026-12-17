@@ -13,10 +13,17 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { ollamaRoute, type OllamaConnection } from "../shared/ollama-protocol";
+import { ollamaOrigin, ollamaRoute, type OllamaConnection } from "../shared/ollama-protocol";
 
 type Model = { id: string; tools: boolean };
 const headers = { "X-Day18-UI": "ollama", "Content-Type": "application/json" };
+
+export function canSaveOllama(data: OllamaConnection, key: string) {
+  const origin = ollamaOrigin(data.baseUrl);
+  return !!origin && !!data.name.trim() &&
+    Number.isInteger(data.timeoutMs) && data.timeoutMs >= 1000 && data.timeoutMs <= 300000 &&
+    (data.authentication === "network" || (origin.startsWith("https://") && (data.hasCredential || !!key)));
+}
 
 export function OllamaSettings({
   data,
@@ -75,11 +82,11 @@ export function OllamaSettings({
         label="Preferred model"
         disabled={busy || !models.length}
         value={data.model}
-        helperText="Test the connection to load local models. Apply component changes separately in AI Configuration."
+        helperText="Optional. Test the connection to select a model. Saving the URL keeps existing AI Configuration assignments."
         onChange={(e) => change({ model: e.target.value })}
       >
-        <MenuItem value="" disabled>
-          Select a model
+        <MenuItem value="">
+          No preferred model
         </MenuItem>
         {data.model && !models.some((m) => m.id === data.model) && (
           <MenuItem disabled value={data.model}>
@@ -276,15 +283,7 @@ export function OllamaConnectionDialog({
         </Button>
         <Button
           variant="contained"
-          disabled={
-            !data ||
-            busy ||
-            !data.name.trim() ||
-            !data.baseUrl ||
-            data.timeoutMs < 1000 ||
-            data.timeoutMs > 300000 ||
-            (data.enabled && !data.model)
-          }
+          disabled={!data || busy || !canSaveOllama(data, key)}
           onClick={() => void submit(true)}
         >
           {busy ? "Checking…" : "Save"}

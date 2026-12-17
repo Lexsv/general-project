@@ -173,8 +173,8 @@ export function routingOutcome(
   cancelled: boolean,
   timedOut: boolean,
 ): Outcome {
-  const receipt = { usage: a.usage, cost: a.cost };
-  // Native Ollama routing has always used the local proxy response.
+  const receipt = { usage: a.usage, cost: a.cost, ...(a.dispatched === false && {dispatched:false}) };
+  // A proxy outage classification must never mask an explicit provider denial.
   const category = a.failure?.proxyStatus
     ? httpFailure(a.failure.proxyStatus).category
     : a.failure?.category;
@@ -182,6 +182,7 @@ export function routingOutcome(
   if (category === "refusal" || a.incompleteReason === "content_filter")
     return { ...receipt, status: "failure", reason: "refusal" };
   if (
+    ["authentication", "permission", "payment"].includes(a.failure?.category ?? "") ||
     category === "authentication" ||
     category === "permission" ||
     category === "payment"

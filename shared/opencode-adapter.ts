@@ -66,7 +66,7 @@ export function openCodeAdapter(
       );
       const stream = !request.schema && request.stream;
       const protocol = plan?.protocol ?? "chat";
-      const dispatched = withServerTime({...body,...(stream && nativeStreamFields(protocol))}, await requestClock(deadline.signal));
+      const dispatched = withServerTime({...body,...(stream && nativeStreamFields(protocol))}, await requestClock(deadline.signal, true));
       const requestBody = JSON.stringify(dispatched);
       capture.request({provider:"opencode-console",model:request.settings.model,method:"POST",endpoint:plan?.endpoint ?? endpoint(),body:JSON.parse(requestBody)});
       deadline.signal.throwIfAborted();

@@ -302,7 +302,11 @@ export class Engine {
             .includes("conversational"))
       )
         return preflight("Candidate is no longer eligible.");
-      const currentKey = requiresProviderKey(provider) ? key(provider) : "";
+      const serverOnly = typeof document !== "undefined" && document.documentElement.hasAttribute("data-server-only");
+      if (serverOnly && requiresProviderKey(provider) && (!key.saved?.(provider) ||
+          currentEndpoint !== this.registry.originalEndpointFor(provider)))
+        return preflight("Daily limits require a saved server connection at the original endpoint.");
+      const currentKey = requiresProviderKey(provider) && !serverOnly ? key(provider) : "";
       if (
         requiresProviderKey(provider) &&
         !currentKey.trim() &&
@@ -445,7 +449,7 @@ export class Engine {
           if (signal?.aborted) return;
           // The checkpoint awaited I/O. Do not spend against stale availability or pricing.
           const verified = await assess(c);
-          if (!verified.quote || budget.check(verified.quote) || compareQuotes(verified.quote.usd, quote.usd) !== 0 ||
+          if (!verified.quote || budget.overLimit || compareQuotes(verified.quote.usd, quote.usd) !== 0 ||
               verified.quote.output !== quote.output || verified.quote.input !== quote.input) {
             pending.route!.reason="eligibility-changed-before-dispatch";
             throw new ConfigurationError("Candidate eligibility changed while saving the attempt.");

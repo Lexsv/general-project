@@ -1,3 +1,4 @@
+import { admissionMessages } from "../shared/execution-policy";
 import {
   AnalysisCard,
   EventPanel,
@@ -654,6 +655,13 @@ export function MonitoringPage() {
         headers: { ...headers, "Content-Type": "application/json" },
         signal: controller.signal,
       });
+      if (res.status === 403) {
+        const {limitCode} = await res.json();
+        if (!controller.signal.aborted && Object.hasOwn(admissionMessages,limitCode)) {
+          failed(admissionMessages[limitCode as keyof typeof admissionMessages]);
+          return;
+        }
+      }
       if (res.status === 422) {
         if (!controller.signal.aborted)
           failed(

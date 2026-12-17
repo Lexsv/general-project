@@ -17,11 +17,11 @@ const frame = (content, done=false) => JSON.stringify({
 }) + "\n";
 const encode = new TextEncoder();
 
-async function fixture(t, chat, answer = "Hello locally.") {
+async function fixture(t, chat, answer = "Hello locally.", options = {}) {
   const directory = await mkdtemp(join(tmpdir(),"execution-stream-"));
   const requests = [];
   const server = createSessionServer(join(directory,"sessions.db"),{
-    dataDir:directory, ollamaBaseUrl:local,
+    dataDir:directory, ollamaBaseUrl:local, ...options,
     credentialStore:{status:async()=>true,read:async()=>"synthetic-fixture-key"},
     fetcher:async (url,options) => {
       assert.equal(url,"https://api.openai.com/v1/responses");
@@ -29,7 +29,8 @@ async function fixture(t, chat, answer = "Hello locally.") {
       requests.push(request);
       const review=JSON.stringify(request.input).includes("Independently review");
       const memory=request.text?.format?.name==="memory_proposal_v1";
-      const content=review ? JSON.stringify({decision:"allow",ruleId:null}) : memory
+      const detector=request.text?.format?.name==="persistent_instruction_operations";
+      const content=detector ? JSON.stringify({operations:[]}) : review ? JSON.stringify({decision:"allow",ruleId:null}) : memory
         ? JSON.stringify({version:1,facts:[],topic:{kind:"dialogue"}}) : answer;
       const result={id:"fixture",status:"completed",model:request.model,text:request.text,
         output:[{type:"message",content:[{type:"output_text",text:content}]}],
@@ -164,4 +165,44 @@ test("ordinary Chat publishes answer text without exposing its internal memory p
   assert.deepEqual(events.filter(e=>e.type==="text-delta").map(e=>e.text),["Hello locally."],
     JSON.stringify(f.requests.map(r=>({stream:r.stream,tools:r.tools?.map(tool=>tool.name),schema:r.text?.format?.name}))));
   assert.ok(f.requests.some(r=>r.text?.format?.name==="memory_proposal_v1"));
+});
+
+test("daily denial reaches Chat and Q&A stream terminals without provider retries", async t=>{
+  const f=await fixture(t,()=>assert.fail(),undefined,{admission:{requests:0}});
+  const {id}=await (await f.post("/api/week3/sessions",{},{stream:false})).json();
+  const chat=()=>f.post("/api/week4/sessions/"+id+"/invariant-turn",{
+    provider:"openai", model:"gpt-5.6-luna",question:"test",turnId:randomUUID(),execute:true,
+  },{ui:"execute"});
+  for (const response of [await chat(),await f.post("/api/knowledge/answer",question)]) {
+    const events=[];
+    for await (const raw of streamFrames(response.body,"sse")) events.push(JSON.parse(raw));
+    const last=events.at(-1);
+    assert.equal(last.status,403,JSON.stringify(last));
+    assert.equal(last.receipt.limitCode,"daily_requests");
+    assert.match(last.message,/profile request limit/);
+  }
+  assert.equal(f.requests.length,0);
+});
+
+test("profile Chat, memory and detector share one user allowance across sessions and leave General available",async t=>{
+  const f=await fixture(t,()=>assert.fail(),undefined,{admission:{requests:1,dailyUsd:5},
+    instructionDetector:{providerId:"openai",model:"gpt-5.6-terra"}});
+  const profile=await (await f.post("/api/users",{name:"Fixture",habits:"Brief."},{stream:false})).json();
+  assert.ok(profile.id);
+  const turn=async profileId=>{
+    const {id}=await (await f.post("/api/week3/sessions",{profileId},{stream:false})).json();
+    return f.post("/api/week4/sessions/"+id+"/invariant-turn",{
+      provider:"openai",model:"gpt-5.6-luna",question:"test",turnId:randomUUID(),execute:true,
+    },{stream:false,ui:"execute"});
+  };
+  const first=await turn(profile.id);
+  assert.equal(first.status,200,JSON.stringify(await first.json()).slice(0,250));
+  assert.ok(f.requests.some(r=>r.text?.format?.name==="persistent_instruction_operations"));
+  assert.ok(f.requests.every(r=>r.max_output_tokens>0));
+  const count=f.requests.length;
+  const second=await turn(profile.id);
+  assert.equal(second.status,403);
+  assert.equal((await second.json()).limitCode,"daily_requests");
+  assert.equal(f.requests.length,count);
+  assert.equal((await turn(undefined)).status,200);
 });

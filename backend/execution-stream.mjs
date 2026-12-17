@@ -86,7 +86,7 @@ export function createExecutionStream(res, authorized) {
     if (!runId || closed) return false;
     let update;
     if (signal.aborted || status === 499) update = {type:"cancelled"};
-    else if (status >= 400) update = {type:"failed",status,...(receipt && {receipt}),message:message ?? (status === 409
+    else if (status >= 400) update = {type:"failed",status,...(receipt && {receipt}),message:message ?? receipt?.limitMessage ?? (status === 409
       ? "Execution is already running or the context changed."
       : status === 429 ? "The provider rate limit was reached."
         : status === 504 ? "The provider request timed out."
@@ -144,6 +144,7 @@ export function plainCompletion(provider, body) {
 
 export function plainFailureReceipt(provider, result) {
   const body = result.body;
+  if (body?.limitCode) return {limitCode:body.limitCode,limitMessage:body.error,resetAt:body.resetAt};
   const usage = providerUsageReceipt(body?.usage);
   const native = provider === "ollama" ? ollamaUsage(body) : undefined;
   const model = typeof body?.model === "string" && /^[\w./:-]{1,200}$/.test(body.model) ? body.model : undefined;

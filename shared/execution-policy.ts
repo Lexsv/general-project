@@ -2,7 +2,14 @@ import type { AppResult } from "./app-result";
 
 export type OperationSafety = "read-only" | "idempotent" | "side-effecting";
 export type ErrorSource = "llm" | "mcp" | "internal" | "storage" | "manager" | "resolver" | "router" | "provider-adapter";
+export const admissionMessages = {
+  daily_budget: "Daily service budget reached. Try again after 00:00 UTC.",
+  daily_requests: "Daily profile request limit reached. Try again after 00:00 UTC.",
+  unpriced: "This request needs a supported price and output limit under the daily budget.",
+  busy: "All model slots are busy. Try again shortly.",
+};
 const messages = {
+  ...admissionMessages,
   provider: "The model request failed.",
   refusal: "The model declined the request.",
   connection: "The connection failed.",
@@ -109,6 +116,10 @@ export function executionError(
     recovery: "recovery",
     dependency: "dependency",
     capacity: "execution",
+    daily_budget: "access",
+    daily_requests: "access",
+    unpriced: "access",
+    busy: "execution",
   };
   return {
     code: safeCode,
