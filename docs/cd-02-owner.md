@@ -26,6 +26,27 @@
 
 The legacy schema requires the existing reviewer login and two native approvals from distinct non-authors. Do not combine schemas. There is no implicit migration, downgrade, key rotation or manual publication path in owner mode. A changed trust anchor requires a separately reviewed procedure.
 
+## Enrollment and writer acceptance checklist
+
+1. **Human owner** — approve the reviewed main merge SHA, repository and owner IDs, ledger inventory and public verifier together. Compare the SHA-256 fingerprint on the signing device with `ssh-keygen -lf owner.pub -E sha256` on the writer using only the dedicated public export. Verify possession with a fresh, non-decision challenge in a separate test namespace. Never give an agent or the writer the private key, a forwarded signing agent or signing access.
+2. **Owner with repository administration access** — before enabling writes, inspect the effective rules for the exact target and the permitted actor list. Keep the owner exception confined to creation and updates. Check for overlapping grants, bypasses and any other clients able to act as the owner. GitHub identifies the account, not the host. Isolate the writer session from CI and agents. Require a separate owner decision for any settings change or remote test.
+3. **Disposable verification** — on a separately approved test ref with equivalent rules, verify that an unauthorized actor cannot write and that even the writer cannot delete or rewrite history. From two isolated checkouts prepare different children of one tip. Only one ordinary push may succeed. Verify the winning ref by fresh fetch. Never probe by attempting destructive writes against the live branch. Missing actor support or inconclusive enforcement blocks initialization.
+4. **Human owner** — separately authorize the one-time root creation only after these checks. Compare the protected remote tip with the expected root SHA, verifier and complete seed. Archive the approval, fingerprint, effective rules and root outside the repository. A pre-existing ref or uncertain response requires read-back and reconciliation, never another initialization.
+
+## Audit and interrupted writes
+
+From a clean, full trusted checkout, compare the protected GitHub branch SHA with a fresh fetch of `refs/heads/release-ledger`. Pin that observed commit as `TIP` for the audit. Disable replacement objects for the audit and reject grafted or shallow history.
+
+```sh
+git --no-replace-objects rev-list --max-parents=0 "$TIP"
+git --no-replace-objects merge-base --is-ancestor "$LAST_VERIFIED_TIP" "$TIP"
+git --no-replace-objects rev-list --reverse --parents "$LAST_VERIFIED_TIP..$TIP"
+```
+
+Start with the independently archived root as the last verified tip. Require exactly that root and one direct parent equal to the preceding SHA for every later commit. For each SHA inspect `git --no-replace-objects ls-tree "$SHA"` and `git --no-replace-objects show "$SHA:ledger.json"`. Require a single regular ledger file, unchanged policy, legal transitions and preserved history. Sequence advances once per reservation, not per commit. Reconcile the workflow pin, candidate, bound run, evidence, decisions, withdrawals, claim and published or retired identities against their originals. Archive the verified tip only after a final matching remote read.
+
+After a lost response, stop other writers and audit from the last acknowledged tip. Accept a matching recorded operation once. If unchanged, confirm external state and revalidate all inputs before retrying. For uncertain dispatch, find the original run and confirm its identity before binding. Never redispatch to resolve ambiguity. Resume BUILT with the same run and original uploads. For a live publication claim use only the recovery procedure below. Any divergent or unverifiable state stops the writer pending human reconciliation.
+
 ## Decision protocol
 
 1. Validate the candidate and open an owner-authored release PR to main from its exact release branch. Require one successful first-attempt PR workflow for this head and all three successful jobs, a current clean merge preview with the correct two parents and tree, and the separate authenticated candidate dispatch. A missing PR association before merge, a rerun or ambiguous evidence stops the operation. Capture the preview before merging. GitHub can clear PR associations after merge.
@@ -37,7 +58,7 @@ The legacy schema requires the existing reviewer login and two native approvals 
 
 ## Unpublished rehearsal
 
-Obtain separate owner permission for a disposable, unused release identity. Follow reserve, dispatch, bind-run, record-build and validate-run. Verify each ledger child, candidate and job identity, all three authenticated archives, their expiry, exact OCI manifests, debug and unsigned APK checksums and provenance. Require fresh independent receipts. Exercise invalid decisions and interruption recovery in isolated fixtures only. On a live rehearsal, stop before merge authorization. Close the rehearsal PR unmerged and have the authorized writer record `terminate ID REJECTED rehearsal` after the run has finished. Confirm retained evidence, no active claim, unchanged main, tags, registries and null activation. Never sign, promote or deploy a rehearsal.
+The human owner must separately authorize the unused release identity, trusted dispatch and unmerged rehearsal PR. Record the initial protected tips, tag inventory, registry identities and null activation. Use a dedicated source with matching trusted tools and a fresh eligible version and code. Never alter the current baseline for this checklist. Follow reserve, dispatch, bind-run, record-build and validate-run. Read back the protected tip after each append. Verify each ledger child, candidate and job identity, all three authenticated archives, their expiry, exact OCI manifests, debug and unsigned APK checksums and provenance. Require fresh independent receipts. Exercise invalid decisions and interruption recovery in isolated fixtures only. On a live rehearsal, stop before merge authorization. Close the rehearsal PR unmerged and have the authorized writer record `terminate ID REJECTED rehearsal` after the run has finished. Confirm retained evidence, no active claim, unchanged main, tags, registries and null activation. Never sign, promote or deploy a rehearsal.
 
 ## Separate future privileged operations
 
