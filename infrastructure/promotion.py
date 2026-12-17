@@ -30,14 +30,70 @@ def sha(path):
     return h.hexdigest()
 
 
+def retained_report(name, report, record):
+    """Project existing gated Trivy results onto the public evidence allowlist."""
+    config, layers = record["configs"][name], record["layers"][name]
+    scan.check_report(name, report, config, layers)
+    manifest = record["digests"][name]
+    archive = record["checksums"][name + ".tar"]
+    c.matches(manifest, r.SHA)
+    c.matches(config, r.SHA)
+    c.matches(archive, c.CHECKSUM)
+    c.matches(record["source"], c.COMMIT)
+    for layer in layers:
+        c.matches(layer, r.SHA)
+
+    def field(value, pattern=r"[a-zA-Z0-9_+.~:-]+"):
+        require(isinstance(value, str) and 0 < len(value) <= 256, "Invalid public scan field")
+        c.matches(value, pattern)
+        return value
+
+    def package(value):
+        return field(value, r"(?:@[a-zA-Z0-9_.-]+/)?[a-zA-Z0-9_+.~-]+")
+
+    results = []
+    for item in report["Results"]:
+        packages = item.get("Packages", [])
+        findings = item.get("Vulnerabilities", [])
+        if not packages and not findings:
+            continue
+        result = {"Class": field(item["Class"]), "Type": field(item["Type"])}
+        if packages:
+            result["Packages"] = [dict(Name=package(pkg["Name"]), Version=field(pkg["Version"]))
+                                  for pkg in packages]
+        result["Vulnerabilities"] = [
+            dict(VulnerabilityID=field(row["VulnerabilityID"], r"[A-Za-z]+-[A-Za-z0-9-]+"),
+                 PkgName=package(row["PkgName"]),
+                 InstalledVersion=field(row["InstalledVersion"]), Severity=row["Severity"],
+                 FixedVersion=field(row["FixedVersion"], r"[0-9A-Za-z_+.~:-]+(?:, *[0-9A-Za-z_+.~:-]+)*")
+                 if row.get("FixedVersion") else "")
+            for row in findings]
+        results.append(result)
+    return dict(SchemaVersion=2, ArtifactType="container_image",
+                Metadata=dict(ImageID=config, DiffIDs=layers, OS=dict(Family="alpine")),
+                Evidence=dict(component=name, source=record["source"], manifest=manifest, archiveSha256=archive),
+                Results=results)
+
+
 def images(source, web, backend):
     record = scan.images(source, web, backend, c.versions(source)[0])
     folder = Path(".release")
     record["digests"] = {n: c.load(folder / (n + "-build.json"))["containerimage.digest"]
                          for n in COMPONENTS}
-    record["checksums"] = {f: sha(folder / f) for f in IMAGE_FILES - {"images.json"}}
+    record["checksums"] = {n + ".tar": sha(folder / (n + ".tar")) for n in COMPONENTS}
+    summary = {}
+    for name in COMPONENTS:
+        path = folder / (name + ".json")
+        public = retained_report(name, c.load(path), record)
+        path.write_text(json.dumps(public, sort_keys=True))
+        record["checksums"][path.name] = sha(path)
+        summary[name] = dict(public["Evidence"], config=public["Metadata"]["ImageID"],
+                             findings=[dict(row, packageType=item["Type"]) for item in public["Results"]
+                                       for row in item["Vulnerabilities"]])
     inspect_archives(folder, record)
     (folder / "images.json").write_text(json.dumps(record, sort_keys=True))
+    # Never upload the raw scanner output or the image archives for a PR.
+    (folder / "scan-evidence.json").write_text(json.dumps(summary, sort_keys=True))
 
 
 def inspect_archives(folder, record):
@@ -45,7 +101,8 @@ def inspect_archives(folder, record):
         require(sha(folder / filename) == record["checksums"][filename], "Altered image or report")
     for name in COMPONENTS:
         config, layers = record["configs"][name], record["layers"][name]
-        scan.check_report(name, c.load(folder / (name + ".json")), config, layers)
+        report = c.load(folder / (name + ".json"))
+        require(report == retained_report(name, report, record), "Unbound or unsanitized scan report")
         digest = record["digests"][name]
         c.matches(digest, r.SHA)
         with tarfile.open(folder / (name + ".tar"), "r:") as archive:
