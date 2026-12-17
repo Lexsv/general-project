@@ -1,4 +1,5 @@
 """Release controller. The .yml files use the JSON subset of YAML 1.2."""
+import contextlib
 import hashlib
 import json
 import os
@@ -27,7 +28,7 @@ def output(*args):
 
 
 def run(*args):
-    subprocess.run(args, check=True)
+    subprocess.run(args, check=True, stdout=sys.stderr)
 
 
 def version(value):
@@ -37,6 +38,10 @@ def version(value):
 
 def repo(name):
     return "ghcr.io/lexsv/general-project-" + name
+
+
+def image_tags(product, source):
+    return {name: repo(name) + ":" + product + "-" + source for name in COMPONENTS}
 
 
 def validate(m):
@@ -120,14 +125,24 @@ def verified_config(local, build, scanned):
     return config
 
 
-def existing_image(tag, image):
+def registry_config(tag):
     result = subprocess.run(["docker", "buildx", "imagetools", "inspect", "--raw", tag],
                             capture_output=True, text=True)
     if result.returncode:
-        require("not found" in result.stderr.lower() or "manifest unknown" in result.stderr.lower(),
+        error = result.stderr.lower().strip()
+        require(error.endswith(tag.lower() + ": not found") or "manifest unknown" in error,
                 "Cannot verify registry tag availability")
+        return None
+    config = json.loads(result.stdout)["config"]["digest"]
+    require(re.fullmatch(SHA, config), "Invalid registry configuration")
+    return config
+
+
+def existing_image(tag, image):
+    config = registry_config(tag)
+    if config is None:
         return False
-    require(json.loads(result.stdout)["config"]["digest"] == image, "Version tag already used for different content")
+    require(config == image, "Version tag already used for different content")
     return True
 
 
@@ -184,19 +199,11 @@ def publish(release):
     product, code = candidate.versions()
     require(product == release and receipt["release"] == product and
             receipt["sourceTree"] == output("git", "rev-parse", "HEAD^{tree}"), "Stale product receipt")
-    candidate.available(product, code)
     android = mobile_release.checked(receipt["android"], revision)
     require(android["version"] == product and android["versionCode"] == code, "Wrong APK version")
     require(receipt["android"]["unsignedSha256"] == receipt["unsignedSha256"] ==
             hashlib.sha256(mobile_release.UNSIGNED.read_bytes()).hexdigest(),
             "Unsigned APK changed since verification")
-    for previous in Path("releases").glob("*/manifest.yml"):
-        record = json.loads(previous.read_text())
-        if record.get("status") == "verified" and "android" in record:
-            old = mobile_release.validate(record["android"])
-            require(android["certificateSha256"] == old["certificateSha256"] and
-                    (android == old or android["versionCode"] > old["versionCode"] and
-                     android["version"] != old["version"]), "Signing identity or versionCode conflict")
     manifest = dict(release=release, source=revision, configVersion=CONFIG, platform=PLATFORM, status="verified")
     for name in COMPONENTS:
         number = version(Path(name, "VERSION").read_text().strip())
@@ -206,7 +213,9 @@ def publish(release):
                 "Missing verified local image")
         manifest[name] = dict(image=repo(name), version=number)
     # Tags identify the product and build commit. Deployment pins the checked registry digests.
-    tags = {n: repo(n) + ":" + manifest[n]["version"] + "-" + revision for n in COMPONENTS}
+    tags = image_tags(product, revision)
+    import reservation
+    tip, state = reservation.claim_manual(revision, receipt)
     existing = {n: existing_image(tags[n], receipt["configs"][n]) for n in COMPONENTS}
     for name in COMPONENTS:
         tag = tags[name]
@@ -214,8 +223,10 @@ def publish(release):
             run("docker", "tag", receipt[name], tag)
             run("docker", "push", "--platform", PLATFORM, tag)
         manifest[name]["digest"] = verify_registry(tag, name, manifest[name]["version"], receipt)
+    result = dict(validate(manifest), android=android)
+    reservation.complete(tip, state, android, dict(manifest=result))
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(dict(validate(manifest), android=android), indent=2) + "\n")
+    path.write_text(json.dumps(result, indent=2) + "\n")
     print("Review", path, "before separately updating releases/current.yml")
 
 
@@ -254,6 +265,15 @@ def deploy(m):
     Path("active.tmp").replace("active.json")
 
 
+@contextlib.contextmanager
+def single_writer():
+    """Serialize the protected writer account across its clean checkouts."""
+    import fcntl
+    with (Path.home() / ".general-project-publication.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
+
 if __name__ == "__main__":
     command, *args = sys.argv[1:]
     if command in ("check-version", "check-tag", "prepare-version", "candidate", "check-candidate"):
@@ -286,4 +306,23 @@ if __name__ == "__main__":
     elif command == "health":
         health(int(args[0]), {n: Path(n, "VERSION").read_text().strip() for n in COMPONENTS}, args[1])
     else:
-        sys.exit("Unsupported release operation")
+        import promotion
+        import reservation
+        operations = {
+            "reserve": (reservation.reserve, contextlib.nullcontext),
+            "terminate": (reservation.terminate, contextlib.nullcontext),
+            "bind-run": (promotion.bind_run, contextlib.nullcontext),
+            "record-build": (promotion.record_build, contextlib.nullcontext),
+            "validate-run": (promotion.validate_attempt, contextlib.nullcontext),
+            "approve-pr": (promotion.approve, contextlib.nullcontext),
+            "signing-gate": (promotion.signing_gate, contextlib.nullcontext),
+            "finalize": (promotion.finalize, single_writer),
+            "retire-tagged": (promotion.retire_tagged, single_writer),
+            "resume-publication": (promotion.resume_publication, single_writer),
+        }
+        if command not in operations:
+            sys.exit("Unsupported release operation")
+        action, guard = operations[command]
+        with guard(), contextlib.redirect_stdout(sys.stderr):
+            result = action(*args)
+        print(json.dumps(result, sort_keys=True) if isinstance(result, dict) else result)

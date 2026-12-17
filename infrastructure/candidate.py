@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 import mobile_release as mobile
-from release import COMPONENTS, CONFIG, PLATFORM, SHA, output, repo, require, run, validate, version
+from release import COMPONENTS, CONFIG, PLATFORM, SEMVER, SHA, output, repo, require, run, validate, version
 
 MIRRORS = ("web/VERSION", "backend/VERSION", "mobile/VERSION")
 CODE = "mobile/VERSION_CODE"
@@ -51,22 +51,37 @@ def versions(revision=None):
     return product, android_code(read(CODE))
 
 
+def version_key(value):
+    return tuple(map(int, version(value).split(".")))
+
+
+def require_newer(product, code, previous, number=None):
+    require(version_key(product) > version_key(previous), "Release version already reserved")
+    if number is not None:
+        require(type(number) is int and 0 < number < code, "Android versionCode must increase")
+
+
 def increment(current, part):
     require(part in ("major", "minor", "patch"), "Choose major, minor or patch")
-    values = list(map(int, version(current).split(".")))
+    values = list(version_key(current))
     index = ("major", "minor", "patch").index(part)
     values[index] += 1
     return ".".join(map(str, values[:index+1] + [0]*(2-index)))
 
 
+def release_tag(tag):
+    """Only the three canonical release namespaces consume product versions."""
+    match = re.fullmatch(r"(?:android-v|v)?(" + SEMVER + ")", tag)
+    if match:
+        return match[1]
+    require(not re.match(r"android-v|v?[0-9]+\.", tag), "Malformed release tag")
+    return None
+
+
 def available(product, code, tag_commit=None):
     """Use a complete checkout with all protected tags. No network access."""
-    current = tuple(map(int, version(product).split(".")))
+    version(product)
     require(type(code) is int and 0 < code <= 2100000000, "Invalid versionCode")
-
-    def newer(previous, number):
-        require(current > tuple(map(int, version(previous).split("."))), "Release version already reserved")
-        require(code > number, "Android versionCode must increase")
 
     for path in Path("releases").glob("*/manifest.yml"):
         old = load(path)
@@ -75,19 +90,25 @@ def available(product, code, tag_commit=None):
             continue
         require(old["status"] == "verified", "Unexpected historical release state")
         artifact = mobile.validate(old["android"])
-        require(artifact["version"] == old["release"], "Historical APK version mismatch")
-        newer(old["release"], artifact["versionCode"])
+        require(artifact["version"] == old["release"] and artifact["certificateSha256"] == mobile.EXPECTED_CERT,
+                "Historical APK identity mismatch")
+        require_newer(product, code, old["release"], artifact["versionCode"])
     require(output("git", "rev-parse", "--is-shallow-repository") == "false",
             "Full history and protected tags required")
-    tags = output("git", "tag", "--list", "android-v*").splitlines()
+    tags = output("git", "tag", "--list").splitlines()
     require("android-v0.0.1" in tags, "Missing initial protected Android tag")
     for tag in tags:
+        previous = release_tag(tag)
+        if previous is None:
+            continue
+        if not tag.startswith("android-v"):
+            require_newer(product, code, previous)
+            continue
         if tag == "android-v" + product and tag_commit is not None:
             require(output("git", "rev-parse", "refs/tags/" + tag + "^{commit}") == tag_commit,
                     "Wrong signing tag")
             continue
-        previous = version(tag[len("android-v"):])
-        newer(previous, android_code(output("git", "show", "refs/tags/" + tag + ":" + CODE)))
+        require_newer(product, code, previous, android_code(output("git", "show", "refs/tags/" + tag + ":" + CODE)))
 
 
 def prepare(part):
@@ -188,7 +209,7 @@ def check(m):
     return m
 
 
-def source_check(m, merge=None):
+def source_check(m, merge=None, base=None):
     """Check the actual Git objects, independently of any claimed tree."""
     check(m)
     source = m["source"]
@@ -201,6 +222,9 @@ def source_check(m, merge=None):
         run("git", "merge-base", "--is-ancestor", source, merge)
         require(output("git", "rev-parse", merge + "^{tree}") == m["sourceTree"],
                 "Merge changed the reviewed tree")
+        parents = output("git", "show", "-s", "--format=%P", merge).split()
+        require(len(parents) == 2 and parents[1] == source and (base is None or parents[0] == base),
+                "Expected two parents in main, candidate order")
     return m
 
 

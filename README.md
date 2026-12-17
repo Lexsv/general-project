@@ -70,7 +70,7 @@ Private ingress reduces public exposure. The backend still authenticates clients
 
 ## CI/CD Pipeline
 
-**Current implementation.** Server images are built and verified locally. The deployment workflow consumes digest-pinned images. A separate protected Android tag workflow builds and signs the APK on different runners. The pilot exercised image publication. The signing workflow produced the official Android artifact. End-to-end automatic deployment and recovery remain unverified.
+**Current implementation.** Server images are built and verified locally. The deployment workflow consumes digest-pinned images. [CD-02](docs/cd-02.md) adds read-only PR checks, a shared publication ledger and separate retained APKs for protected signing and device acceptance. Hosted verification of this transition is pending. The pilot exercised image publication. The signing workflow produced the official Android artifact. End-to-end automatic deployment and recovery remain unverified.
 
 **Target workflow.** Owner approval would be the last human decision. The diagram shows the planned integration branch, automatic merge, coordinated delivery and rollback. The APK path ends at distribution.
 

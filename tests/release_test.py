@@ -188,7 +188,7 @@ class RegistryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.verify(self.config, self.layers[::-1])
 
-    def publish_failure(self, stale=False, push=False, changed=None):
+    def publish_failure(self, stale=False, push=False, changed=None, reserved=False):
         with tempfile.TemporaryDirectory() as folder, contextlib.ExitStack() as stack:
             previous = Path.cwd()
             os.chdir(folder)
@@ -202,7 +202,6 @@ class RegistryTests(unittest.TestCase):
             unsigned = Path(folder, "fixture.bin")
             unsigned.write_bytes(b"")
             stack.enter_context(patch.object(mobile, "UNSIGNED", unsigned))
-            stack.enter_context(patch("candidate.output", side_effect=["false", "android-v0.0.1", "1"]))
             checksum = hashlib.sha256(unsigned.read_bytes()).hexdigest()
             self.receipt.update(android=dict(unsignedSha256=checksum), release="0.0.2",
                                 sourceTree="c"*40, unsignedSha256=checksum)
@@ -215,6 +214,9 @@ class RegistryTests(unittest.TestCase):
             revision = "b" * 40 if stale else self.receipt["source"]
             stack.enter_context(patch("release.output", side_effect=["", revision, "c"*40]))
             stack.enter_context(patch("release.inspect_image", return_value=(self.config, self.layers)))
+            claim = stack.enter_context(patch("reservation.claim_manual", return_value=("tip", {})))
+            if reserved:
+                claim.side_effect = ValueError("Active reservation")
             existing = stack.enter_context(patch("release.existing_image", return_value=False))
             run = stack.enter_context(patch("release.run"))
             if push:
@@ -222,7 +224,9 @@ class RegistryTests(unittest.TestCase):
             stack.enter_context(patch("release.verify_registry", side_effect=[self.config, ValueError("mismatch")]))
             with self.assertRaises(subprocess.CalledProcessError if push else ValueError):
                 release.publish("0.0.2")
-            if stale or changed:
+            if reserved:
+                claim.assert_called_once_with(revision, self.receipt)
+            if stale or changed or reserved:
                 existing.assert_not_called()
                 run.assert_not_called()
             else:
@@ -234,6 +238,9 @@ class RegistryTests(unittest.TestCase):
         for field in ("unsigned", "sourceTree", "release"):
             with self.subTest(field=field):
                 self.publish_failure(changed=field)
+
+    def test_reserved_release_stops_manual_writer_before_registry(self):
+        self.publish_failure(reserved=True)
 
     def test_failed_push_creates_no_manifest(self):
         self.publish_failure(push=True)

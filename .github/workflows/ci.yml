@@ -1,0 +1,186 @@
+name: Continuous integration
+run-name: ${{ inputs.candidate || github.event.pull_request.title }}
+on:
+  pull_request:
+    branches: [develop, main]
+  workflow_dispatch:
+    inputs:
+      candidate:
+        description: Reserved candidate ID
+        required: true
+        type: string
+permissions:
+  contents: read
+
+jobs:
+  source:
+    name: Source policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      revision: ${{ steps.select.outputs.revision }}
+    steps:
+      - id: select
+        env:
+          CANDIDATE: ${{ inputs.candidate }}
+        run: |
+          set -euo pipefail
+          revision=$GITHUB_SHA
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ "$GITHUB_REPOSITORY" == Lexsv/general-project && "$GITHUB_REF" == refs/heads/main ]]
+            [[ "$GITHUB_REF_PROTECTED" == true && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+            [[ "$CANDIDATE" =~ ^[0-9]+\.[0-9]+\.[0-9]+-([a-f0-9]{40})-[1-9][0-9]*$ ]]
+            revision=${BASH_REMATCH[1]}
+          fi
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Wait for the protected release-ledger writer
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ inputs.candidate }}
+        run: bash infrastructure/ci-wait.sh BUILDING
+
+  server:
+    name: Web, API and images
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Refuse candidate job reruns
+        if: github.event_name == 'workflow_dispatch'
+        run: test "$GITHUB_RUN_ATTEMPT" = 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.source.outputs.revision }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f
+        with:
+          node-version: '24.12.0'
+          package-manager-cache: false
+      - run: bash infrastructure/ci-tools.sh
+      - name: Install host PDF extractor for server tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mupdf-tools
+          mutool -v
+      - name: Enable the containerd image store on the ephemeral runner
+        if: runner.environment == 'github-hosted'
+        run: |
+          set -euo pipefail
+          if docker info --format '{{json .DriverStatus}}' | grep -qF io.containerd.snapshotter; then
+            exit 0
+          fi
+          sudo python3 -I - <<'PY'
+          import json
+          from pathlib import Path
+
+          path = Path("/etc/docker/daemon.json")
+          path.parent.mkdir(exist_ok=True)
+          config = json.loads(path.read_text()) if path.exists() else {}
+          config.setdefault("features", {})["containerd-snapshotter"] = True
+          path.write_text(json.dumps(config))
+          PY
+          sudo systemctl restart docker
+      - name: Require OCI archive support
+        run: docker info --format '{{json .DriverStatus}}' | grep -F io.containerd.snapshotter
+      - name: Build and screen both images before retention
+        run: bash infrastructure/verify.sh --ci-build
+      - if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: images-${{ inputs.candidate }}
+          retention-days: 90
+          if-no-files-found: error
+          compression-level: 0
+          include-hidden-files: true
+          path: |
+            .release/images.json
+            .release/web.tar
+            .release/backend.tar
+            .release/web.json
+            .release/backend.json
+      - name: Wait for the protected release-ledger writer
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ inputs.candidate }}
+        run: bash infrastructure/ci-wait.sh VALIDATING
+      - name: Run regressions and smoke-test retained images
+        run: bash infrastructure/verify.sh --ci-test
+
+  android:
+    name: Android unsigned
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Refuse candidate job reruns
+        if: github.event_name == 'workflow_dispatch'
+        run: test "$GITHUB_RUN_ATTEMPT" = 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ needs.source.outputs.revision }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@395ad3262231945c25e8478fd5baf05154b1d79f
+        with:
+          node-version: '24.12.0'
+          package-manager-cache: false
+      - run: bash infrastructure/ci-tools.sh
+      - name: Check version and Android tools
+        run: |
+          python3 infrastructure/release.py check-version
+          bash mobile/prepare-sdk.sh 'platforms;android-37.0' 'build-tools;37.0.0'
+      - name: Build the unsigned package and separate acceptance testbed
+        working-directory: mobile/android
+        run: ./gradlew --no-daemon --no-configuration-cache --no-build-cache :app:assembleDebug :app:prepareUnsignedApk
+      - name: Screen both packages before retention
+        run: |
+          python3 infrastructure/ci_checks.py unsigned
+          cd mobile/android/app/build/outputs/apk/debug
+          sha256sum app-debug.apk > app-debug.apk.sha256
+          cd ../release
+          sha256sum app-release-unsigned.apk > app-release-unsigned.apk.sha256
+      - if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: unsigned-${{ inputs.candidate }}
+          retention-days: 90
+          if-no-files-found: error
+          path: |
+            mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk
+            mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk.sha256
+      - if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: debug-${{ inputs.candidate }}
+          retention-days: 90
+          if-no-files-found: error
+          path: |
+            mobile/android/app/build/outputs/apk/debug/app-debug.apk
+            mobile/android/app/build/outputs/apk/debug/app-debug.apk.sha256
+      - name: Wait for the protected release-ledger writer
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE: ${{ inputs.candidate }}
+        run: bash infrastructure/ci-wait.sh VALIDATING
+      - name: JVM tests and lint
+        working-directory: mobile/android
+        run: ./gradlew --no-daemon --no-configuration-cache --no-build-cache :app:testDebugUnitTest :app:lint
+      - name: Verify retained bytes and disposable signing
+        run: |
+          (cd mobile/android/app/build/outputs/apk/debug && sha256sum -c app-debug.apk.sha256)
+          (cd mobile/android/app/build/outputs/apk/release && sha256sum -c app-release-unsigned.apk.sha256)
+          python3 tests/disposable_apk.py

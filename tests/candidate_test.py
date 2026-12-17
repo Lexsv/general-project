@@ -20,6 +20,8 @@ SOURCE, TREE, MERGE = ("a"*40, "b"*40, "c"*40)
 def history(*args):
     if args[1] == "rev-parse":
         return "false" if args[-1] == "--is-shallow-repository" else TREE
+    if "--format=%P" in args:
+        return "d"*40 + " " + SOURCE
     if args[1] == "show":
         return "1"
     if args[1] == "tag":
