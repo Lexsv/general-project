@@ -43,6 +43,7 @@ def validate(item):
 
 EXPECTED_CERT = "7e5d76acac995040bcd445da8c192765c41302c31b241bce18c6d18a27e4707a"
 BUILD = Path("mobile/android/app/build")
+DEBUG = BUILD / "outputs/apk/debug/app-debug.apk"
 UNSIGNED = BUILD / "outputs/apk/release/app-release-unsigned.apk"
 VERIFIED = BUILD / "verified"
 
@@ -59,25 +60,31 @@ def tool(name):
     return path
 
 
-def receive_apk(folder, expected):
+def receive_apk(folder, expected, target=None):
     """Read only the two fixed archive members. Never extract build-runner paths."""
     require(re.fullmatch("[a-f0-9]{64}", expected))
     archive, = folder.iterdir()
+    return unpack_apk(archive, target or UNSIGNED, expected)
+
+
+def unpack_apk(archive, target, expected=None):
+    """Validate the complete ZIP before creating any output path."""
     require(archive.is_file() and not archive.is_symlink())
-    name = UNSIGNED.name
+    name = target.name
     with zipfile.ZipFile(archive) as bundle:
         require(sorted(bundle.namelist()) == [name, name + ".sha256"])
         for entry in bundle.infolist():
             require(stat.S_IFMT(entry.external_attr >> 16) in (0, stat.S_IFREG))
-        digest_line = f"{expected}  {name}\n".encode()
-        require(bundle.getinfo(name + ".sha256").file_size == len(digest_line))
-        require(bundle.read(name + ".sha256") == digest_line)
+        require(bundle.getinfo(name + ".sha256").file_size == 64 + len(name.encode()) + 3)
         require(0 < bundle.getinfo(name).file_size <= 128 * 1024 * 1024)
         payload = bundle.read(name)
-    require(hashlib.sha256(payload).hexdigest() == expected)
-    UNSIGNED.parent.mkdir(parents=True, exist_ok=True)
-    with UNSIGNED.open("xb") as dest:
+        checksum = hashlib.sha256(payload).hexdigest()
+        require(expected is None or checksum == expected)
+        require(bundle.read(name + ".sha256") == f"{checksum}  {name}\n".encode())
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("xb") as dest:
         dest.write(payload)
+    return checksum
 
 
 def certificate(output):
@@ -95,26 +102,35 @@ def certificate(output):
     return digest
 
 
+def versions():
+    return Path("mobile/VERSION").read_text().strip(), int(Path("mobile/VERSION_CODE").read_text())
+
+
 def inspect(revision, folder=ROOT):
-    version = Path("mobile/VERSION").read_text().strip()
-    code = int(Path("mobile/VERSION_CODE").read_text())
+    version, code = versions()
     apk = folder / f"general-project-{version}.apk"
     require(apk.is_file() and not apk.is_symlink())
     signature = subprocess.check_output(
         [tool("apksigner"), "verify", "--verbose", "--print-certs", apk],
         text=True, stderr=subprocess.DEVNULL)
     signer = certificate(signature)
-    metadata = subprocess.check_output([tool("aapt"), "dump", "badging", apk], text=True)
-    require(metadata.startswith(f"package: name='{PACKAGE}' versionCode='{code}' versionName='{version}' "))
-    require("sdkVersion:'33'" in metadata and "targetSdkVersion:'37'" in metadata)
-    require("application-debuggable" not in metadata and
-            re.findall(r"^uses-permission.*$", metadata, re.M) == ["uses-permission: name='android.permission.INTERNET'"])
+    metadata(apk, (version, code))
     checksum = hashlib.sha256(apk.read_bytes()).hexdigest()
     return validate(component(version, code, revision, checksum, signer))
 
 
-def scan(apk, *, gitleaks=True):
-    unsigned = UNSIGNED
+def metadata(apk, expected=None, *, debug=False):
+    version, code = expected or versions()
+    package = PACKAGE + ".testbed" if debug else PACKAGE
+    metadata = subprocess.check_output([tool("aapt"), "dump", "badging", apk], text=True)
+    require(metadata.startswith(f"package: name='{package}' versionCode='{code}' versionName='{version}' "))
+    require("sdkVersion:'33'" in metadata and "targetSdkVersion:'37'" in metadata)
+    require(("application-debuggable" in metadata) == debug and
+            re.findall(r"^uses-permission.*$", metadata, re.M) == ["uses-permission: name='android.permission.INTERNET'"])
+
+
+def scan(apk, *, gitleaks=True, reference=None):
+    unsigned = reference or UNSIGNED
     with tempfile.TemporaryDirectory() as folder, zipfile.ZipFile(unsigned) as build, zipfile.ZipFile(apk) as signed:
         require(sorted(build.namelist()) == sorted(signed.namelist()) and
                 len(set(signed.namelist())) == len(signed.namelist()))
@@ -127,7 +143,7 @@ def scan(apk, *, gitleaks=True):
             require(not any(re.search(rb"(/Users/|\.ts\.net|\.tailscale\.|BEGIN .*PRIVATE KEY)", s) for s in strings))
             Path(folder, str(index) + ".txt").write_bytes(b"\n".join(strings))
         if gitleaks:
-            subprocess.run(["gitleaks", "dir", folder, "--redact", "--no-banner", "--ignore-gitleaks-allow"], check=True)
+            subprocess.run(["gitleaks", "dir", folder, "--redact", "--no-banner", "--ignore-gitleaks-allow"], check=True, stdout=sys.stderr)
 
 
 def checked(evidence, revision, official=True):
@@ -147,10 +163,12 @@ def verify(revision):
     cert = os.environ.get("ANDROID_RELEASE_CERT_SHA256")
     require(cert == item["certificateSha256"] == EXPECTED_CERT)
     apk = ROOT / item["filename"]
+    unsigned = hashlib.sha256(UNSIGNED.read_bytes()).hexdigest()
     scan(apk)
     subprocess.run([sys.executable, "mobile/acceptance.py", apk], check=True)
     require(inspect(revision) == item)
-    evidence.write_text(json.dumps(dict(artifact=item, checks=CHECKS, signing="owner")))
+    require(unsigned == hashlib.sha256(UNSIGNED.read_bytes()).hexdigest())
+    evidence.write_text(json.dumps(dict(artifact=item, checks=CHECKS, signing="owner", unsignedSha256=unsigned)))
 
 
 def signing_output():

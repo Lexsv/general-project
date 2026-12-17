@@ -18,14 +18,14 @@ The application volume holds SQLite and application files. The pilot enables the
 | --- | --- |
 | Source review | Protected main and pull requests were used for the reviewed application. Owner acceptance and independent review are separate from any automatic merge rule. |
 | Server verification | [Local verification](../infrastructure/verify.sh) uses a frozen install, regression tests, image builds from committed source, smoke tests, Gitleaks and Trivy. The official local gate also needs Android evidence. The pilot used separate server verification and GHCR images. |
-| Registry | The [controller](../infrastructure/release.py) checks the verification receipt, registry manifest, configuration and ordered uncompressed layers. Promotion uses immutable digests. A tag alone is insufficient. |
-| Android | The [Android workflow](../.github/workflows/android-release.yml) accepts protected `android-v*` tags from main history, including manual runs on eligible tags. A credential-free build passes an unsigned APK and checksum to a fresh runner. The protected release environment gates signing. The job checks the payload, signer count and certificate pin before artifact upload. |
+| Registry | Manual and CI publication require an exclusive [ledger claim](cd-02.md#trusted-writer-sequence). The [controller](../infrastructure/release.py) checks the verification evidence, registry manifest, configuration and ordered uncompressed layers. Promotion uses immutable digests. A tag alone is insufficient. |
+| Android | The [Android workflow](../.github/workflows/android-release.yml) accepts protected `android-v*` tags from main history, including manual runs on eligible tags. [CD-02](cd-02.md) requires the original CI artifact and checksum on a fresh signing runner. Hosted validation is pending. The protected release environment gates signing. The job checks the payload, signer count and certificate pin before artifact upload. |
 | Distribution | Signing succeeded for Android v0.0.1. Actions artifacts have visibility and retention limits. A separate verified asset handoff for the official manifest still requires authorization. Signing alone does not activate a release. |
 | Server delivery | The [deployment workflow](../.github/workflows/deploy.yml) handles relevant manifest or pointer changes on main and manual selection on main. It checks registry references, joins Tailscale under the protected PROD environment and passes only server fields through restricted SSH. The full main-to-host path remains unverified. |
 
 ### Activation and recovery
 
-The operator chooses independent semantic versions, approves image publication and reviews the manifest in a later commit. Its build revision must remain in main history. The [selection file](../releases/current.yml) is currently null. The private pilot does not satisfy the official three-component gate.
+The operator selects one [product version](cd-01.md#product-version), approves image publication and reviews the manifest in a later commit. Its build revision must remain in main history. The [selection file](../releases/current.yml) is currently null. The private pilot does not satisfy the official three-component gate.
 
 The host controller pulls by digest, checks labels, runs Compose without rebuilding, then checks the frontend, health endpoint, component versions and environment. Only a healthy result updates the active record. A failure may leave changed containers running. The last success record alone cannot identify the running binaries.
 

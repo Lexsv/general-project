@@ -1,10 +1,12 @@
 """Require scanner coverage independently of the number of vulnerability findings."""
 from collections import Counter
+import hashlib
+import candidate
 import json
 from pathlib import Path
 import sys
 
-from release import COMPONENTS, RECEIPT, inspect_image, require, version, verified_config
+from release import output, COMPONENTS, RECEIPT, inspect_image, require, version, verified_config
 
 
 def check_report(component, report, config, layers):
@@ -40,15 +42,17 @@ def check_report(component, report, config, layers):
             counts[severity] += 1
         secrets += len(matches)
     require(not required, "Required package inventory missing")
-    print(component, dict(counts), "secret matches:", secrets)
+    print(component, dict(counts), "secret matches:", secrets, file=sys.stderr)
     require(not (secrets or counts["CRITICAL"]), "Security gate failed. Inspect private local reports.")
 
 
-def main(revision, web, backend):
-    receipt = dict(source=revision, checks="passed", configs={}, layers={})
+def images(revision, web, backend, product):
+    receipt = dict(source=revision, release=product, configs={}, layers={},
+                   sourceTree=output("git", "rev-parse", revision + "^{tree}"))
     for name, image in zip(COMPONENTS, (web, backend)):
         number = version(Path(name, "VERSION").read_text().strip())
-        local, layers = inspect_image(image, revision, name, number)
+        require(number == product, "Image version drift")
+        local, layers = inspect_image(image, revision, name, product)
         require(local == image, "Wrong local image")
         report = json.loads(Path(".release", name + ".json").read_text())
         build = json.loads(Path(".release", name + "-build.json").read_text())
@@ -57,11 +61,22 @@ def main(revision, web, backend):
         receipt[name] = local
         receipt["configs"][name] = config
         receipt["layers"][name] = layers
+    return receipt
+
+
+def main(revision, web, backend):
+    product, code = candidate.versions(revision)
+    receipt = images(revision, web, backend, product)
     import mobile_release
     evidence = json.loads(Path(".release/mobile.json").read_text())
     temporary = evidence["signing"] == "temporary"
     mobile_release.checked(evidence, revision, official=not temporary)
+    require((evidence["artifact"]["version"], evidence["artifact"]["versionCode"]) == (product, code),
+            "Android product mismatch")
+    receipt["unsignedSha256"] = hashlib.sha256(mobile_release.UNSIGNED.read_bytes()).hexdigest()
+    require(evidence["unsignedSha256"] == receipt["unsignedSha256"], "Stale unsigned APK evidence")
     receipt["android"] = evidence
+    receipt["checks"] = "passed"
     destination = RECEIPT
     if temporary:
         destination = Path(".release/candidate.json")

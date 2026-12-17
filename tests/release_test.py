@@ -1,3 +1,4 @@
+import hashlib
 import contextlib
 import json
 import os
@@ -187,32 +188,59 @@ class RegistryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.verify(self.config, self.layers[::-1])
 
-    def publish_failure(self, stale=False, push=False):
+    def publish_failure(self, stale=False, push=False, changed=None, reserved=False):
         with tempfile.TemporaryDirectory() as folder, contextlib.ExitStack() as stack:
             previous = Path.cwd()
             os.chdir(folder)
             stack.callback(os.chdir, previous)
-            for name in release.COMPONENTS:
+            for name in (*release.COMPONENTS, "mobile"):
                 Path(name).mkdir()
-                Path(name, "VERSION").write_text("0.0.1")
+                Path(name, "VERSION").write_text("0.0.2")
             release.RECEIPT.parent.mkdir()
-            self.receipt["android"] = {}
-            stack.enter_context(patch("mobile_release.checked", return_value={}))
+            Path("VERSION").write_text("0.0.2")
+            Path("mobile/VERSION_CODE").write_text("2")
+            unsigned = Path(folder, "fixture.bin")
+            unsigned.write_bytes(b"")
+            stack.enter_context(patch.object(mobile, "UNSIGNED", unsigned))
+            checksum = hashlib.sha256(unsigned.read_bytes()).hexdigest()
+            self.receipt.update(android=dict(unsignedSha256=checksum), release="0.0.2",
+                                sourceTree="c"*40, unsignedSha256=checksum)
+            if changed == "unsigned":
+                unsigned.write_bytes(b"changed")
+            elif changed:
+                self.receipt[changed] = "d"*40
+            stack.enter_context(patch("mobile_release.checked", return_value=dict(version="0.0.2", versionCode=2)))
             release.RECEIPT.write_text(json.dumps(self.receipt))
             revision = "b" * 40 if stale else self.receipt["source"]
-            stack.enter_context(patch("release.output", side_effect=["", revision]))
+            stack.enter_context(patch("release.output", side_effect=["", revision, "c"*40]))
             stack.enter_context(patch("release.inspect_image", return_value=(self.config, self.layers)))
+            claim = stack.enter_context(patch("reservation.claim_manual", return_value=("tip", {})))
+            if reserved:
+                claim.side_effect = ValueError("Active reservation")
             existing = stack.enter_context(patch("release.existing_image", return_value=False))
             run = stack.enter_context(patch("release.run"))
             if push:
                 run.side_effect = [None, subprocess.CalledProcessError(1, "push")]
             stack.enter_context(patch("release.verify_registry", side_effect=[self.config, ValueError("mismatch")]))
             with self.assertRaises(subprocess.CalledProcessError if push else ValueError):
-                release.publish("0.0.1")
-            if stale:
+                release.publish("0.0.2")
+            if reserved:
+                claim.assert_called_once_with(revision, self.receipt)
+            if stale or changed or reserved:
                 existing.assert_not_called()
                 run.assert_not_called()
+            else:
+                self.assertEqual(existing.call_count, 2)
+                self.assertEqual(run.call_count, 2 if push else 4)
             self.assertFalse(Path("releases").exists())
+
+    def test_changed_release_evidence_blocks_registry_access(self):
+        for field in ("unsigned", "sourceTree", "release"):
+            with self.subTest(field=field):
+                self.publish_failure(changed=field)
+
+    def test_reserved_release_stops_manual_writer_before_registry(self):
+        self.publish_failure(reserved=True)
 
     def test_failed_push_creates_no_manifest(self):
         self.publish_failure(push=True)
@@ -313,7 +341,7 @@ class MobileTests(unittest.TestCase):
         for name in release.COMPONENTS:
             server[name].update(digest="sha256:"+"a"*64, image=release.repo(name))
         with patch.object(Path, "read_text", return_value=json.dumps(dict(server, android=self.item))), \
-                patch.object(release, "run"), patch.object(release, "output", side_effect=["0.0.1","1","0.0.1","0.0.1"]):
+                patch.object(release, "run"), patch.object(release, "output", side_effect=["","0.0.1","1","0.0.1","0.0.1"]):
             self.assertEqual(release.selected("0.0.1"), server)
 
 

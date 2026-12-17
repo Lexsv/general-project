@@ -36,6 +36,22 @@ class SigningTest(unittest.TestCase):
             with self.subTest(length=len(text)), self.assertRaises(ValueError):
                 mobile.certificate(text)
 
+    def test_debug_and_release_are_not_interchangeable(self):
+        version, code = mobile.versions()
+        badging = (f"package: name='{mobile.PACKAGE}.testbed' versionCode='{code}' versionName='{version}' "
+                   "\nsdkVersion:'33'\ntargetSdkVersion:'37'\napplication-debuggable\n"
+                   "uses-permission: name='android.permission.INTERNET'\n")
+        with patch.object(mobile, "tool", return_value="aapt"), patch.object(
+                subprocess, "check_output", return_value=badging) as report:
+            mobile.metadata(mobile.DEBUG, debug=True)
+            with self.assertRaises(ValueError):
+                mobile.metadata(mobile.UNSIGNED)
+            for altered in (badging.replace(".testbed", ""), badging.replace("application-debuggable", ""),
+                            badging.replace("INTERNET", "CAMERA"), badging.replace("versionCode='", "versionCode='9")):
+                report.return_value = altered
+                with self.assertRaises(ValueError):
+                    mobile.metadata(mobile.DEBUG, debug=True)
+
     def test_missing_apk(self):
         with tempfile.TemporaryDirectory() as folder, self.assertRaises(ValueError):
             mobile.inspect("a"*40, Path(folder))
@@ -168,17 +184,24 @@ echo 'touch substituted' >> ../../""" + changed)
 
     def test_signing_step_never_starts_gradle(self):
         workflow = Path(".github/workflows/android-release.yml").read_text()
-        build, signing = workflow.split("\n  sign:\n")
-        self.assertIn(":app:prepareUnsignedApk", build)
-        self.assertNotIn("secrets.", build)
-        self.assertNotIn("environment:", build)
+        resolve, signing = workflow.split("\n  sign:\n")
+        ci = Path(".github/workflows/ci.yml").read_text()
+        self.assertIn(":app:prepareUnsignedApk", ci)
+        self.assertNotIn("gradlew", workflow)
+        self.assertNotIn("secrets.", ci)
+        self.assertNotIn("environment:", ci)
+        self.assertIn("signing-gate", resolve)
+        self.assertIn("artifact-ids: ${{ needs.resolve.outputs.artifact }}", signing)
+        self.assertLess(signing.index("signing-gate"), signing.index("--receive-apk"))
+        self.assertNotIn("secrets.", resolve)
+        self.assertNotIn("environment:", resolve)
         self.assertNotIn("gradlew", signing)
         self.assertNotIn("cache: gradle", signing)
         self.assertIn("environment: release", signing)
         self.assertIn("skip-decompress: 'true'", signing)
         self.assertIn("digest-mismatch: error", signing)
         self.assertLess(signing.index("--receive-apk"), signing.index("secrets."))
-        for job in (build, signing):
+        for job in (resolve, signing):
             self.assertIn("ref: ${{ github.sha }}", job)
             self.assertIn("runs-on: ubuntu-24.04", job)
         for script in ("mobile/sign-ci.sh", "mobile/sign-apk.sh"):

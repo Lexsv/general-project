@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 export async function verifySessionMcpSelection({
   api,
+  cookie,
   db,
   command,
   evaluate,
@@ -10,12 +11,12 @@ export async function verifySessionMcpSelection({
 }) {
   const root = "http://127.0.0.1:" + api.address().port + "/api/week3/sessions";
   async function makeChat(title) {
-    const response = await fetch(root, { method: "POST" });
+    const response = await fetch(root, { method: "POST", headers: { cookie } });
     assert.equal(response.status, 201);
     const { id } = await response.json();
     const rename = await fetch(root + "/" + id, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: { cookie, "Content-Type": "application/json" },
       body: JSON.stringify({ title }),
     });
     assert.equal(rename.status, 200);
