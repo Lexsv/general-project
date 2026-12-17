@@ -63,11 +63,12 @@ and only when the tag already exists and a run is authorized, use:
 gh workflow run android-release.yml --repo Lexsv/general-project --ref "android-v$(cat mobile/VERSION)"
 ```
 
-The build job runs Android tests, lint, regression checks and unsigned assembly
-without the release environment or signing secrets. Only this job caches Gradle.
-The one-day intermediate archive contains exactly the unsigned APK and its SHA-256
-sidecar. The raw APK digest also travels as a job output. Rerun the entire workflow
-if a new run attempt needs its own intermediate.
+Under [CD-02](cd-02.md), candidate CI runs the credential-free build and tests.
+CI retains the signed debug testbed separately for API 36 acceptance. It never enters the release signer.
+The tag workflow’s `resolve` job checks the approved candidate, original workflow run,
+immutable artifact ID and unsigned APK checksum. It cannot compile a replacement.
+Missing or expired evidence stops signing. A new build requires a new reviewed attempt.
+This cross-run change awaits hosted verification.
 
 The signing job runs on a fresh GitHub-hosted runner with no Gradle or shared cache.
 Both jobs check out the exact triggering SHA. Signing rechecks HEAD, main ancestry,
@@ -88,7 +89,7 @@ Python verification. An exit trap and an always-run workflow step clean up resid
 files. The GitHub runner and signing shell necessarily handle the secrets in memory.
 Trust the approved checkout, pinned Actions, runner and Android toolchain. No script can guarantee cleanup after sudden
 power loss or a forced kill. An independent verification step checks the exact APK and checksum
-before uploading only those two files for seven days.
+before uploading only those two files for up to 90 days.
 
 **Public repository warning:** authenticated readers may download workflow artifacts.
 Signing an APK here can make it available to those readers. No GitHub Release, store
