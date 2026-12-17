@@ -1,6 +1,7 @@
 """CD-02 adapters for the CD-01 lifecycle. No deployment or activation."""
 import hashlib
 import json
+import json
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 import shutil
@@ -507,9 +508,11 @@ def retire_tagged(identifier, merge, reason):
     return ledger.append(tip, state, "RETIRED " + identifier)
 
 
-def promote_images(m, images, folder):
+def promote_images(m, images, folder, *, pilot=False):
     # Only from an isolated trusted worker. Registry re-encoding is not promotion.
     tags = r.image_tags(m["release"], m["source"])
+    if pilot:
+        tags = {name: r.repo(name) + ":pilot-" + m["source"] for name in COMPONENTS}
     # Reconcile both destinations before writing either, including after a lost push response.
     existing = set()
     for name, tag in tags.items():
@@ -665,8 +668,32 @@ def signing_gate(merge, archive=None):
                       f"sha256={m['android']['unsignedSha256']}"])
 
 
+def pilot_manifest(source):
+    # Private server pilot only. Never create a release, candidate or Android receipt.
+    folder = Path(".release")
+    record = c.load(folder / "images.json")
+    product, _ = c.versions(source)
+    require(record["source"] == source == output("git", "rev-parse", "HEAD") and
+            record["sourceTree"] == output("git", "rev-parse", "HEAD^{tree}") and
+            record["release"] == product and not output("git", "status", "--porcelain"),
+            "Unexpected pilot source")
+    inspect_archives(folder, record)
+    manifest = dict(release=product, source=source, status="pilot",
+                    platform=r.PLATFORM, configVersion=r.CONFIG)
+    for name in COMPONENTS:
+        report = c.load(folder / (name + ".json"))
+        require(not any(row.get("Vulnerabilities") for row in report["Results"]),
+                "Pilot requires clean image reports")
+        manifest[name] = dict(version=product, image=r.repo(name), digest=record["digests"][name])
+    r.validate(manifest, pilot=True)
+    promote_images(manifest, record, folder, pilot=True)
+    return manifest
+
+
 if __name__ == "__main__":
-    if sys.argv[1] == "check":
+    if sys.argv[1] == "pilot":
+        print(json.dumps(pilot_manifest(sys.argv[2])))
+    elif sys.argv[1] == "check":
         folder = Path(".release")
         record = c.load(folder / "images.json")
         require([record[key] for key in ("source", *COMPONENTS)] == sys.argv[2:], "Changed test images")

@@ -44,3 +44,13 @@ The target controller would activate after successful checks or automatically re
 ## Future options
 
 A dedicated remote staging environment would extend today’s local STAGE setup. Multiple instances would require a storage and concurrency review before adding load balancing, rolling or blue-green deployments, canaries or progressive delivery. Kubernetes or another orchestrator, deployment notifications such as Slack and advanced observability are optional future work.
+
+## Private pilot update
+
+The private server pilot uses the existing Deploy approved release workflow. Its manual pilot input is the full current protected main SHA, with release empty. Only the repository owner may request it. The normal versioned release path and its ledger, signing and distribution gates remain separate. Pilot output cannot be selected as an official manifest.
+
+Before dispatch, check the three protected PR jobs, both private package permissions, existing pilot mounts, previous image pins and the recovery plan. The administrator installs the matching reviewed release.py next to the existing compose.prod.yml and writes that one authorized SHA to a root-owned pilot.sha there. The restricted SSH command is unchanged. Never accept an environment path, registry URL or Compose override from a caller.
+
+The hosted builder checks package visibility, builds both AMD64 targets, runs the existing verification and smoke tests, and requires clean package reports. It publishes source-specific pilot tags and verifies exact registry manifests, configurations and layers. The separate PROD job passes only validated digest pins over the existing private transport.
+
+The host uses general-project-pilot with its original pilot, vectors and images environment files. Only backend and frontend are replaced. Existing environment files, volumes and Qdrant remain in place. Check pilot-active.json against the running image references after the update. Use the recorded digest pins for future restarts. A bare Compose recreation can restore the original images file. For rollback, use the same project, Compose definition and all three original environment files, explicitly pin the last compatible digests and recreate the two application services only. Verify both health probes and versions. This is a manual image rollback. Recovery of prior data requires an independent backup. Remove the one-revision authorization after the maintenance window.
