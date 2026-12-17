@@ -21,7 +21,7 @@ import { providerUsageReceipt } from '../shared/provider-usage.mjs';
 // No Keychain operation runs at import or server startup. All queries use this app's exact service/account.
 export class MacKeychainStore {
   async operation(action, provider, key) {
-    if (!isCredentialProvider(provider) && !/^mcp-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(provider)) throw new Error('Unsupported provider.');
+    if (!isCredentialProvider(provider) && !/^(?:mcp|ollama)-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(provider)) throw new Error('Unsupported provider.');
     if (process.platform !== 'darwin') throw new Error('macOS Keychain unavailable.');
     return new Promise((resolve, reject) => {
       const child = spawn('/usr/bin/swift', [fileURLToPath(new URL('./keychain.swift', import.meta.url))], { stdio: ['pipe', 'pipe', 'pipe'] });

@@ -1,6 +1,6 @@
 /** Provider-neutral failure metadata. Never store request headers or raw payloads. */
-export type FailureCategory = "refusal" | "request" | "authentication" | "payment" | "permission" | "not_found" | "timeout" | "conflict" | "gone" | "request_too_large" | "rate_limit" | "service" | "transport" | "unsupported_protocol" | "malformed_response" | "http_error";
-export type NormalizedFailure = { category: FailureCategory; summary: string; httpStatus?: number; providerMessage?: string; retryAfter?: string; timeoutMs?: number };
+export type FailureCategory = "cancelled" | "refusal" | "request" | "authentication" | "payment" | "permission" | "not_found" | "timeout" | "conflict" | "gone" | "request_too_large" | "rate_limit" | "service" | "transport" | "unsupported_protocol" | "malformed_response" | "http_error";
+export type NormalizedFailure = { category: FailureCategory; summary: string; httpStatus?: number; proxyStatus?: number; providerMessage?: string; retryAfter?: string; timeoutMs?: number };
 
 export function redactDiagnosticText(text: string, credential: string): string {
   return (credential ? text.split(credential).join("[redacted]") : text)
@@ -43,4 +43,16 @@ export function proxyResponseFailure(status: number, payload: unknown, retryAfte
   const upstream = data?.providerError?.status;
   return httpFailure(typeof upstream === "number" && Number.isInteger(upstream) && upstream >= 400 && upstream <= 599 ? upstream : status,
     undefined, typeof data?.retryAfter === "string" ? data.retryAfter : retryAfter);
+}
+
+export const nativeCategories = ["transport", "protocol", "cancelled", "timeout"] as const;
+
+// Native proxy failures may have no upstream response at all.
+export function nativeReceipt(payload: unknown): {httpStatus?:number;category?:string} {
+  const data = payload as {upstreamStatus?:unknown; nativeFailure?:unknown} | null;
+  const status = data?.upstreamStatus;
+  const httpStatus = typeof status === "number" && Number.isInteger(status) && status>=100 && status<=599 ? status : undefined;
+  if (httpStatus && httpStatus>=400) return {httpStatus,category:httpFailure(httpStatus).category};
+  const kind = data?.nativeFailure;
+  return {httpStatus, category:nativeCategories.find(category => category === kind) ?? "transport"};
 }

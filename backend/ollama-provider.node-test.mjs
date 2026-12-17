@@ -345,6 +345,7 @@ test("native error retains only reported usage, never raw error content", async 
   assert.equal(reply.status, 502);
   assert.deepEqual(reply.body, {
     error: "Ollama request failed (HTTP 500).",
+    upstreamStatus: 500,
     prompt_eval_count: 40,
     eval_count: 10,
   });

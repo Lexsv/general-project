@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 33 · Monitoring &amp; AI-Assisted Troubleshooting</title>
+<style>
+body{font:16px/1.55 system-ui,sans-serif;background:#f5f8fd;color:#102448;margin:auto;max-width:850px;padding:3vw}
+header{border-bottom:2px solid #1553d3;padding-block:1rem}
+header strong{color:#1553d3;letter-spacing:.12em;font-size:.85rem}
+h1,h2{line-height:1.2}h1{font-size:clamp(1.8rem,5vw,2.8rem);margin:.5rem 0}
+h2{font-size:1.25rem}section{background:white;border:1px solid #d7e1ef;padding:0 1.25rem .5rem;border-radius:8px;margin:1rem 0}
+li{margin-bottom:.5rem}code{word-break:break-word;color:#103d9f}
+</style>
+</head>
+<body>
+<header><strong>DAY 33 · ADMINISTRATION</strong>
+<h1>Monitoring &amp; AI-Assisted Troubleshooting</h1>
+<p>Start with the selected period in Metrics. To investigate an outlier, copy its request reference into Logs, choose Apply, then click the event row or press Enter or Space.</p></header>
+<section><h2>Reading the numbers</h2>
+<p>Requests come from recorded chat receipts, execution attempts and Playground results. Local means Ollama. Latency uses elapsed milliseconds. The p95 is the observation at rank 95% of the timed sample, rounded up.</p>
+<p>Tokens and costs cover known receipts only. Reported and estimated USD are separate. Missing values appear as unavailable. Pre-dispatch cancellations do not count as provider requests. Ollama has no marginal API charge. Local operating costs are outside this report. A partial result flags incomplete coverage or conflicting evidence.</p></section>
+<section><h2>Choose the scope</h2><ul>
+<li><b>Analyze System</b> takes a fresh reading of the whole period, independent of log filters.</li>
+<li><b>Analyze Filtered</b> includes all matching events within the scan limits, across pages. Apply any pending search first.</li>
+<li><b>Analyze Error</b> opens a report above the event metadata using nearby events, retries, fallback evidence and available infrastructure samples. Choose the sparkle icon on an error or critical row. A check means the result is saved. Reopen the row to read it without another model call. Failed analyses can be retried.</li>
+</ul><p>The configured Manager Chat model reads <code>get_monitoring_stats</code> once. It prioritizes verified findings. The server supplies the facts, confidence, alternatives, checks and remaining gaps. Analysis may incur provider charges. No conversation, request IDs, credentials or raw diagnostics go to the model. The agent cannot take corrective action.</p></section>
+<section><h2>Check the infrastructure evidence</h2>
+<p>Prometheus samples the backend every 15 seconds when enabled. Details normally includes 60 seconds before and after a verified backend operation. The Grafana icon on each row opens that UTC window in a new tab. Events with no verified service open the application dashboard. Linux kernel panels describe the VM on Docker Desktop. Network counters include the frontend.</p>
+<p>A high memory reading needs enough samples and a verified limit. A rise in OOM kills is stronger evidence of memory pressure. Neither observation identifies which request or process caused it. Check concurrent work, the limit and growth over time.</p>
+<p>Application metrics and logs remain usable when either integration is offline. The separate Grafana application dashboard shows the latest 24-hour summary and up to 100 sanitized events. Check its last refresh.</p></section>
+<section><h2>Using the existing Ollama server</h2>
+<p>Open Providers and choose Add Ollama connection or edit the existing connection. Use the approved private origin. Test connection lists installed local chat models. Choose one marked Tools for Manager Chat, then save. Select Ollama in AI Configuration and explicitly apply the compatible model to Manager Chat.</p>
+<p>Disabling the connection stops local inference. A pending diagnosis cannot switch servers after an edit. A local assignment has no automatic cloud fallback. If the network is unavailable, check the approved Tailscale connection with the operator.</p></section>
+<section><h2>Verification · 16 December 2026</h2>
+<p>In a disposable test, a simulated provider returned HTTP 503. The real Manager Agent used a synthetic model response and a read-only tool to identify the failed request. A separate synthetic case combined a failure with sampled memory pressure and OOM evidence. Filtered analysis included 31 matching events across two pages.</p>
+<p>The local Docker rehearsal verified native HTTP, private Prometheus collection, Grafana dashboards and saved report recovery. All three analysis modes returned validated reports through live Ollama inference.</p>
+<p><strong>Owner decision · Approved with known limitations.</strong> The owner accepted the implementation and existing interface after all 16 findings were resolved. Independent Standards Review, Spec Review and native QA passed. All 648 regression tests passed with zero failures or skips. Production approval remains separate.</p>
+<p>Qwen3 4B can exhaust its reply budget. Filtered analysis succeeded in the combined trial. System and Error each succeeded on a separate manual recheck. When a verified memory limit is missing, the dashboard shows absolute usage without a percentage.</p>
+<p>The <code>pnpm typecheck</code> wrapper stalled during dependency-policy verification. Direct and Docker-based TypeScript checks passed.</p></section>
+</body></html>

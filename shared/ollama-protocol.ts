@@ -14,6 +14,18 @@ export function ollamaResponseFailure(data: unknown): 'schema' | 'incomplete' | 
   if ((value.message?.role !== undefined && value.message.role !== 'assistant') || typeof value.message?.content !== 'string' ||
       (value.message.tool_calls !== undefined && !Array.isArray(value.message.tool_calls))) return 'schema';
 }
+export type OllamaConnection = {
+  type: "ollama";
+  name: string;
+  baseUrl: string;
+  enabled: boolean;
+  timeoutMs: number;
+  authentication: "network" | "bearer";
+  hasCredential: boolean;
+  model: string;
+  revision: number;
+};
+
 export type OllamaModel = {
   id: string;
   name: string;

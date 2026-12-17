@@ -242,26 +242,18 @@ export class Engine {
     stream?: ProviderStreaming & { observer?: ExecutionObserver },
     deadline?: ReturnType<typeof providerRequestDeadline>,
   ): Promise<Attempt> {
+    let dispatchedAt: number | undefined;
+    const preflight = (error: string): Attempt => ({
+      id: crypto.randomUUID(), status: "failed", text: "", ms: 0, error, dispatched: false,
+    });
     try {
       const provider = settings.provider;
       if (!provider)
-        return {
-          id: crypto.randomUUID(),
-          status: "failed",
-          text: "",
-          ms: 0,
-          error: "Provider missing in run configuration.",
-        };
+        return preflight("Provider missing in run configuration.");
       const providerAdapter = this.registry.get(provider);
       const selectedAdapter = providerAdapter?.execute;
       if (!selectedAdapter)
-        return {
-          id: crypto.randomUUID(),
-          status: "failed",
-          text: "",
-          ms: 0,
-          error: "Unsupported provider. Check expert settings.",
-        };
+        return preflight("Unsupported provider. Check expert settings.");
       const currentEndpoint = deadline
         ? routingEndpoint(this.registry, provider)
         : this.registry.endpointFor(provider);
@@ -273,36 +265,16 @@ export class Engine {
         expectedEndpoint &&
         currentEndpoint !== expectedEndpoint
       )
-        return {
-          id: crypto.randomUUID(),
-          status: "failed",
-          text: "",
-          ms: 0,
-          error:
-            "The provider endpoint changed since this run. Restore its recorded endpoint before retrying.",
-        };
+        return preflight("The provider endpoint changed since this run. Restore its recorded endpoint before retrying.");
       if (!policy)
-        return {
-          id: crypto.randomUUID(),
-          status: "failed",
-          text: "",
-          ms: 0,
-          error:
-            "Run validation policy is missing. Import historical runs before retrying.",
-        };
+        return preflight("Run validation policy is missing. Import historical runs before retrying.");
       const validate =
         policy === "historical-openai-v0"
           ? (providerAdapter!.validateHistorical ?? providerAdapter!.validate)
           : (config: Settings) =>
               validateModelConfiguration(providerAdapter!, config);
       if (!validate)
-        return {
-          id: crypto.randomUUID(),
-          status: "failed",
-          text: "",
-          ms: 0,
-          error: "Historical provider validation is unavailable.",
-        };
+        return preflight("Historical provider validation is unavailable.");
       const invalid =
         validate(settings) ??
         (policy === "historical-openai-v0" &&
@@ -317,15 +289,9 @@ export class Engine {
         providerAdapter!.capabilities(settings.model)?.structuredOutput !==
           true;
       if (invalid || structured)
-        return {
-          id: crypto.randomUUID(),
-          status: "failed",
-          text: "",
-          ms: 0,
-          error: invalid
+        return preflight(invalid
             ? sanitizedConfigText(invalid, settings)
-            : "Structured output support is unknown or unsupported.",
-        };
+            : "Structured output support is unknown or unsupported.");
       if (
         deadline &&
         (signal?.aborted ||
@@ -335,13 +301,7 @@ export class Engine {
             .modelKinds(provider, settings.model)
             .includes("conversational"))
       )
-        return {
-          id: crypto.randomUUID(),
-          status: "failed",
-          text: "",
-          ms: 0,
-          error: "Candidate is no longer eligible.",
-        };
+        return preflight("Candidate is no longer eligible.");
       const currentKey = requiresProviderKey(provider) ? key(provider) : "";
       if (
         requiresProviderKey(provider) &&
@@ -350,13 +310,9 @@ export class Engine {
           (deadline &&
             currentEndpoint !== this.registry.originalEndpointFor(provider)))
       )
-        return {
-          id: crypto.randomUUID(),
-          status: "failed",
-          text: "",
-          ms: 0,
-          error: "API key missing. Open connection settings before retrying.",
-        };
+        return preflight("API key missing. Open connection settings before retrying.");
+      if (signal?.aborted) return preflight("Request cancelled.");
+      dispatchedAt = performance.now();
       const outcome =
         !requiresProviderKey(provider) || currentKey.trim()
           ? await selectedAdapter(currentKey, {
@@ -378,7 +334,7 @@ export class Engine {
               stream?.observer,
               !!deadline,
             );
-      const attempt: Attempt = { id: crypto.randomUUID(), ...outcome };
+      const attempt: Attempt = { id: crypto.randomUUID(), dispatched: true, ...outcome };
       const cost =
         deadline &&
         currentEndpoint !== this.registry.originalEndpointFor(provider)
@@ -393,12 +349,11 @@ export class Engine {
       if (cost) attempt.cost = cost;
       return attempt;
     } catch {
+      const error = "Operation failed. Check configuration before retrying.";
+      if (dispatchedAt === undefined) return preflight(error);
       return {
-        id: crypto.randomUUID(),
-        status: "failed",
-        text: "",
-        error: "Operation failed. Check configuration before retrying.",
-        ms: 0,
+        id: crypto.randomUUID(), status: "failed", text: "", error,
+        dispatched: true, ms: performance.now() - dispatchedAt,
       };
     }
   }

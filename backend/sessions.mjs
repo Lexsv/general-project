@@ -1,3 +1,7 @@
+import { httpFailure, nativeCategories } from "../shared/normalized-failure.ts";
+import { monitoringReader } from "./monitoring-reader.mjs";
+import { monitoringRoutes } from "./monitoring-routes.mjs";
+import { startMonitoringExport } from "./monitoring-export.mjs";
 import {accessStore, input} from "./access.mjs";
 import {mobileRoutes} from "./mobile-routes.mjs";
 import { readFileSync } from 'node:fs';
@@ -5,7 +9,7 @@ const environment = process.env.APP_ENV ?? 'STAGE';
 if (!['STAGE', 'PROD'].includes(environment)) throw new Error('Invalid APP_ENV');
 const backendVersion = readFileSync(new URL('./VERSION', import.meta.url), 'utf8').trim();
 import {createExecutionStream} from "./execution-stream.mjs";
-import { createOllamaProvider } from './ollama-provider.mjs';
+import { createOllamaConnection } from './ollama-connection.mjs';
 import { createExperimentRepository } from './experiment-repository.mjs';
 import { createExperimentRoutes } from './experiment-routes.mjs';
 import { createAiConfigurationRepository } from './ai-configuration-repository.mjs';
@@ -117,7 +121,10 @@ function validateContext(p) {
 }
 
 function validateMeter(p, sessionId) {
-  const fields = ['id', 'sessionId', 'runId', 'toolExecutionOffset', 'provider', 'model', 'actualModel', 'requestKind', 'sentInputTokens', 'beforeInputTokens', 'afterInputTokens', 'compacted', 'library', 'startedAt', 'endedAt', 'status', 'encoding', 'estimatedInputTokens', 'actualInputTokens', 'actualOutputTokens', 'actualTotalTokens', 'cachedInputTokens', 'cacheWriteTokens', 'longCacheWriteTokens', 'timing', 'providerRequestCost', 'providerCostEstimated', 'pricing', 'actualPricing', 'estimatedInputCost', 'estimatedRequestCost'];
+  if (p.category !== undefined && (p.provider !== "ollama" ||
+      !(p.httpStatus >= 400 ? p.category === httpFailure(p.httpStatus).category : nativeCategories.includes(p.category)))) return null;
+  if (p.httpStatus !== undefined && (!Number.isInteger(p.httpStatus) || p.httpStatus < 100 || p.httpStatus > 599)) return null;
+  const fields = ['id', 'sessionId', 'runId', 'httpStatus', 'category', 'toolExecutionOffset', 'provider', 'model', 'actualModel', 'requestKind', 'sentInputTokens', 'beforeInputTokens', 'afterInputTokens', 'compacted', 'library', 'startedAt', 'endedAt', 'status', 'encoding', 'estimatedInputTokens', 'actualInputTokens', 'actualOutputTokens', 'actualTotalTokens', 'cachedInputTokens', 'cacheWriteTokens', 'longCacheWriteTokens', 'timing', 'providerRequestCost', 'providerCostEstimated', 'pricing', 'actualPricing', 'estimatedInputCost', 'estimatedRequestCost'];
   if (Object.keys(p).some((key) => !fields.includes(key)) || p.sessionId !== sessionId || p.library !== 'js-tiktoken' || !isActiveProvider(p.provider) || typeof p.model !== 'string' || p.model.length > 200 || !['running', 'completed', 'failed', 'incomplete'].includes(p.status)) return null;
   if (typeof p.runId !== 'string' || !Number.isFinite(p.startedAt) || (p.endedAt !== undefined && !Number.isFinite(p.endedAt))) return null;
   if (p.requestKind !== undefined && !['answer', 'summary', 'extraction'].includes(p.requestKind)) return null;
@@ -143,10 +150,14 @@ export function createSessionServer(databasePath, options = {}) {
   databasePath = runtime.databasePath;
   options = {...options, mcpOptions:{tlsDirectory:process.env.DAY18_MCP_TLS_DIR || runtime.tlsDir,...options.mcpOptions}};
   if(options.mockModel && process.env.NODE_ENV==='production')throw new Error('The test model is unavailable in production.');
-  const ollama=createOllamaProvider({fetcher:options.ollamaFetch??options.fetcher,baseUrl:options.ollamaBaseUrl});
   const credentialRoutes = createCredentialRoutes(options.credentialStore, options.fetcher);
   mkdirSync(dirname(databasePath), { recursive: true });
   const db = new DatabaseSync(databasePath);
+  const ollama=createOllamaConnection(db, {
+    fetcher:options.ollamaFetch??options.fetcher,baseUrl:options.ollamaBaseUrl,allowedOrigins:options.ollamaAllowedOrigins,
+    store:options.credentialStore ?? new MacKeychainStore(),
+    changed:()=>policyProvider.invalidateOllama(), authorized:req=>access.current(req)?.role==="ADMIN",
+  });
   const experimentRoutes = createExperimentRoutes(createExperimentRepository(db));
   const legacyWorker = {
     providerId: process.env.DAY18_WORKER_VALIDATOR_PROVIDER,
@@ -344,6 +355,8 @@ export function createSessionServer(databasePath, options = {}) {
   const vectorExplorerRoute=explorerRoute(indexService,chunkStore,vectorStore,embeddingAssignment);
   const knowledgeRoute = knowledgeRoutes(knowledge,indexService);
   const access = accessStore(options.accessDb ?? db, environment === "PROD");
+  const snapshot = monitoringReader(db);
+  const monitoring = monitoringRoutes({db, snapshot, ollama, monitoring:options.monitoring, activeAssignments, assignmentProblem, policyProvider, access});
   const mobile = mobileRoutes(db,commands,invariantStore,activeAssignments,policyProvider,transport,access);
   const server = createServer(async (req, res) => {
     let protect;
@@ -397,6 +410,10 @@ export function createSessionServer(databasePath, options = {}) {
         return reply(200,{role});
       }
       if (!client) return reply(401,{error:"Pairing required."});
+      if (path.startsWith("/api/monitoring/")) {
+        if (client.role !== "ADMIN") return reply(403,{error:"Access denied."});
+        return await monitoring(req,path,reply,interactiveSignal());
+      }
       if (client.role==="MOBILE")
         return await mobile(client,req,path,reply,openStream);
       if (client.role!=="ADMIN") return reply(403,{error:"Access denied."});
@@ -462,6 +479,7 @@ export function createSessionServer(databasePath, options = {}) {
       reply(404, { error: 'Not found.' });
     } catch (error) {
       if(error instanceof InvariantError){reply(error.status,{error:error.message});return;}
+      snapshot.observe(error?.code === 'ERR_SQLITE_ERROR' ? 'database' : 'backend');
       reply(500, { error: 'Session storage operation failed.' });
     }
   });
@@ -478,6 +496,9 @@ export function createSessionServer(databasePath, options = {}) {
       executeScheduledTurn(db, week4Execution, task, input, options.invariantAdapter ?? policyProvider.scheduledAdapter, !!options.invariantAdapter, log))),
   };
   const scheduler = startScheduler(scheduledTasks, server.scheduledTasks.executeOccurrence, {...options.schedulerOptions,log});
+  if (options.monitoringDirectory)
+    server.once("close", startMonitoringExport(snapshot, options.monitoringDirectory));
+  server.once("listening", () => snapshot.observe("listening"));
   server.runtime = runtime;
   server.stopExecutions = async () => {
     await scheduler.close();

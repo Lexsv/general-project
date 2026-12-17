@@ -1,3 +1,4 @@
+import { nativeCategories } from "../shared/normalized-failure.ts";
 import { createHash } from "node:crypto";
 import { contextualRules, memoryRules, redactValue, REDACTION } from "./invariant-validator.mjs";
 import { isActiveProvider } from "../shared/active-providers.ts";
@@ -7,17 +8,25 @@ const numeric = ["startedAt", "endedAt", "toolExecutionOffset", "sentInputTokens
 const rates = ["inputPerMillion", "outputPerMillion", "cachedInputPerMillion", "cacheWritePerMillion", "longCacheWritePerMillion"];
 const finite = value => typeof value === "number" && Number.isFinite(value) && value >= 0;
 
+export const usageDigest = (sessionId, runId, meterId) =>
+  createHash("sha256").update(JSON.stringify([sessionId, runId, meterId])).digest("hex");
+
 /** Accounting is a separate, content-free contract, never a diagnostic payload. */
 export function usageEvent(meter, sessionId, runId, rules = []) {
   if (!meter || typeof meter.id !== "string" || !isActiveProvider(meter.provider)) return;
-  const id = createHash("sha256").update(JSON.stringify([sessionId, runId, meter.id])).digest("hex");
+  const id = usageDigest(sessionId, runId, meter.id);
   const text = value => contextualRules(memoryRules(rules)).length ? REDACTION : redactValue(value, rules);
-  const payload = { id: meter.id, sessionId, runId, provider: meter.provider,
+  const payload = { service: "backend", id: meter.id, sessionId, runId, provider: meter.provider,
     model: text(typeof meter.model === "string" ? meter.model : "unknown"), library: "js-tiktoken",
     status: ["completed", "failed", "incomplete"].includes(meter.status) ? meter.status : "incomplete" };
   // IDs from provider implementations are opaque. Hash non-UUID IDs rather than
   // publishing arbitrary strings or colliding redacted identifiers.
   if (!/^[a-f0-9-]{36}$/i.test(payload.id)) payload.id = id;
+  // Server-only fields. Client-posted meters cannot set these fields.
+  if (typeof meter.priorAttemptId === "string" && /^[a-f0-9-]{36}$/i.test(meter.priorAttemptId))
+    payload.priorAttemptId = meter.priorAttemptId;
+  if (Number.isInteger(meter.httpStatus) && meter.httpStatus >= 100 && meter.httpStatus <= 599) payload.httpStatus = meter.httpStatus;
+  if (nativeCategories.includes(meter.category)) payload.category = meter.category;
   for (const key of numeric) if (finite(meter[key])) payload[key] = meter[key];
   const timing = Object.fromEntries(providerTimingFields.filter(key => finite(meter.timing?.[key])).map(key => [key, meter.timing[key]]));
   if (Object.keys(timing).length) payload.timing = timing;
