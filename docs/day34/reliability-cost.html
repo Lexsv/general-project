@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day 34 · Reliability &amp; Cost Controls</title>
+<style>
+body{font:16px/1.55 system-ui,sans-serif;background:#f5f8fd;color:#102448;margin:auto;max-width:850px;padding:3vw}
+header{border-bottom:2px solid #1553d3;padding-block:1rem}
+header strong{color:#1553d3;letter-spacing:.12em;font-size:.85rem}
+h1,h2{line-height:1.2}h1{font-size:clamp(1.8rem,5vw,2.8rem);margin:.5rem 0}
+h2{font-size:1.25rem}section{background:white;border:1px solid #d7e1ef;padding:0 1.25rem .5rem;border-radius:8px;margin:1rem 0}
+li{margin-bottom:.5rem}code{word-break:break-word;color:#103d9f}
+
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:.91rem}
+th,td{padding:.55rem;text-align:right;border-bottom:1px solid #d7e1ef;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+.scroll{overflow:auto}summary{cursor:pointer;color:#103d9f}details{margin:1rem 0}caption{text-align:left;padding:.6rem 0}
+</style>
+</head>
+<body>
+<header>
+<strong>DAY 34 · 17 DEC 2026</strong>
+<h1>Reliability &amp; Cost Controls</h1>
+<p>Can cheaper routing protect a shared daily budget during an outage?</p>
+<p><b>Healthy requests cost about 90% less in simulation.</b> The advantage disappeared when every first attempt failed. Across the full mix, successful calls cost the same in both arms. Failed calls left unresolved exposure.</p>
+</header>
+<main>
+<section>
+<h2>Day 30 routing under load</h2>
+<p>Both arms use the same three answer contracts from Day 30. Each runs four repetitions at each concurrency level of 1, 2 and 4. Hybrid tries Terra then Luna. Budget tries Luna then Terra with service admission enabled. Each attempt waits 8 ms in the fixture. A scripted success returns the reference answer, so correctness tests the routing contract only.</p>
+<div class="scroll"><table>
+<caption>36 tasks per row per arm. USD amounts cover synthetic receipts only.</caption>
+<thead><tr><th>Condition</th><th>Correct per arm</th><th>Attempts</th><th>Hybrid</th><th>Budget</th><th>Change</th></tr></thead>
+<tbody>
+<tr><td>Healthy</td><td>36</td><td>36</td><td>$0.012096</td><td>$0.001210</td><td>−90%</td></tr>
+<tr><td>First call fails</td><td>36</td><td>72</td><td>$0.001210</td><td>$0.012096</td><td>+900%</td></tr>
+<tr><td>Both fail</td><td>0</td><td>72</td><td>Unknown</td><td>Unknown</td><td>Unknown</td></tr>
+</tbody></table></div>
+<p>Each arm admitted 108 tasks and ran 180 attempts, including 72 fallbacks. The 72 successful receipts cover 6,912 input and 864 output tokens, with zero cached tokens. The other 108 attempts simulated gateway failures without receipts. Both arms recorded $0.013306, or $0.000185 per correct task, on priced receipts. No paid provider was used.</p>
+<p>Day 30 held $0.309658 in unresolved quotes for Hybrid and $0.176947 for Budget. The separate Day 34 service estimate held $0.152431 on the Budget arm using the actual request envelope. These controls cover the same calls, so do not add their amounts. The simulator uses one server scope per task and a fresh $1 admission budget per block. There were no timeouts, same-model retries or application cache hits in these blocks.</p>
+<details><summary>Timing and fallback results for all 18 blocks</summary>
+<div class="scroll"><table>
+<caption>Each block timed 12 logical completions, including failures. Peak concurrency equaled the requested width. Nearest-rank p95 is the slowest observation in each block.</caption>
+<thead><tr><th>Scenario</th><th>Mode</th><th>Peak</th><th>Errors</th><th>Elapsed ms</th><th>Tasks/s</th><th>p50 ms</th><th>p95 ms</th></tr></thead>
+<tbody>
+<tr><td>healthy</td><td>hybrid</td><td>1</td><td>0</td><td>118.9</td><td>100.93</td><td>9.94</td><td>11.87</td></tr>
+<tr><td>healthy</td><td>budget</td><td>1</td><td>0</td><td>118.35</td><td>101.39</td><td>9.76</td><td>10.84</td></tr>
+<tr><td>healthy</td><td>hybrid</td><td>2</td><td>0</td><td>59.36</td><td>202.17</td><td>9.94</td><td>10.39</td></tr>
+<tr><td>healthy</td><td>budget</td><td>2</td><td>0</td><td>63.18</td><td>189.94</td><td>10.29</td><td>11.15</td></tr>
+<tr><td>healthy</td><td>hybrid</td><td>4</td><td>0</td><td>31.35</td><td>382.84</td><td>10.05</td><td>10.45</td></tr>
+<tr><td>healthy</td><td>budget</td><td>4</td><td>0</td><td>32.89</td><td>364.81</td><td>9.83</td><td>12.33</td></tr>
+<tr><td>transient</td><td>hybrid</td><td>1</td><td>12</td><td>230.82</td><td>51.99</td><td>18.92</td><td>20.6</td></tr>
+<tr><td>transient</td><td>budget</td><td>1</td><td>12</td><td>243.75</td><td>49.23</td><td>20.39</td><td>22.4</td></tr>
+<tr><td>transient</td><td>hybrid</td><td>2</td><td>12</td><td>132.76</td><td>90.39</td><td>19.85</td><td>30.07</td></tr>
+<tr><td>transient</td><td>budget</td><td>2</td><td>12</td><td>119.64</td><td>100.3</td><td>19.62</td><td>21.64</td></tr>
+<tr><td>transient</td><td>hybrid</td><td>4</td><td>12</td><td>58.23</td><td>206.08</td><td>19.1</td><td>20.52</td></tr>
+<tr><td>transient</td><td>budget</td><td>4</td><td>12</td><td>63.31</td><td>189.55</td><td>20.54</td><td>21.54</td></tr>
+<tr><td>outage</td><td>hybrid</td><td>1</td><td>24</td><td>221.61</td><td>54.15</td><td>17.6</td><td>21.13</td></tr>
+<tr><td>outage</td><td>budget</td><td>1</td><td>24</td><td>234.65</td><td>51.14</td><td>20.05</td><td>20.5</td></tr>
+<tr><td>outage</td><td>hybrid</td><td>2</td><td>24</td><td>112.78</td><td>106.4</td><td>18.73</td><td>20.78</td></tr>
+<tr><td>outage</td><td>budget</td><td>2</td><td>24</td><td>120.77</td><td>99.36</td><td>19.12</td><td>22.1</td></tr>
+<tr><td>outage</td><td>hybrid</td><td>4</td><td>24</td><td>63.27</td><td>189.67</td><td>21.22</td><td>21.48</td></tr>
+<tr><td>outage</td><td>budget</td><td>4</td><td>24</td><td>59.83</td><td>200.58</td><td>20.26</td><td>20.51</td></tr>
+</tbody></table></div></details>
+</section>
+<section>
+<h2>Six live Ollama calls</h2>
+<p>The shorter system prompt reduced input from 251 to 140 tokens, a 44% reduction. Both arms spent 384 output tokens. <b>None of the six responses produced a valid answer within 128 tokens.</b> Quality remains unverified at this limit. No automatic retry, cloud fallback or paid evaluator ran.</p>
+<div class="scroll"><table><caption>Qwen3 4B with Thinking enabled, temperature 0 and seed 34. Each pair used the same question. Model load time comes from the provider.</caption>
+<thead><tr><th>Prompt</th><th>Task</th><th>Input</th><th>Output</th><th>Load ms</th><th>Round trip ms</th></tr></thead><tbody>
+<tr><td>baseline</td><td>1</td><td>78</td><td>128</td><td>7639</td><td>12656</td></tr>
+<tr><td>baseline</td><td>2</td><td>89</td><td>128</td><td>2</td><td>4897</td></tr>
+<tr><td>baseline</td><td>3</td><td>84</td><td>128</td><td>2</td><td>4738</td></tr>
+<tr><td>compact</td><td>1</td><td>41</td><td>128</td><td>1</td><td>4941</td></tr>
+<tr><td>compact</td><td>2</td><td>52</td><td>128</td><td>1</td><td>4842</td></tr>
+<tr><td>compact</td><td>3</td><td>47</td><td>128</td><td>3</td><td>4879</td></tr>
+</tbody></table></div>
+<p>The first load alone took 7.64 s. This cold-start difference and the small sample rule out a speed claim. The smoke test measured the native model endpoint sequentially. The installed digest was not independently sampled. Local inference incurred no marginal API charge.</p>
+</section>
+<section>
+<h2>Reuse and compaction</h2>
+<p>Day 33 incident replay returned the same saved report with zero additional model calls. One fresh analysis needed two calls. One repeat avoided both and still counted against the request allowance. Embedding tests also confirmed reuse of indexed chunks, duplicate handling and retry of failed items. There is no new response cache.</p>
+<p>The existing bounded compactor retained the required fact in a scripted summary. Estimated follow-up input fell from 343 to 36 tokens. Counting summary creation (330 input and 6 output) and the same 3-token answer, one exchange grew from 346 to 375 tokens. Two identical follow-ups would cost 692 versus 414 tokens on this fixture. These are local tokenizer estimates, not provider receipts.</p>
+</section>
+<section>
+<h2>What users see at the limit</h2>
+<ul>
+<li>Two simulated slots accepted two of four simultaneous calls. The other two received a busy message immediately. The next request succeeded.</li>
+<li>A shared profile kept one allowance across Chat sessions, including memory and instruction checks. A denied request left the other profile available. Both daily limits reset at midnight UTC.</li>
+<li>Missing prices or output bounds block paid work under a dollar cap. An uncertain dispatch holds its estimate. A late receipt can settle it once against the original day.</li>
+<li>Provider authentication, payment and permission denials stop fallback even behind a gateway error. Existing retry and deadline rules still govern transient failures.</li>
+</ul>
+<p>Day 33 Monitoring supplies live request and failure evidence for covered paths. This page is a fixed experiment record. It does not export prompts, read live credentials or rerun any model.</p>
+</section>
+<section>
+<h2>Scope of the demonstration</h2>
+<p>Limits are opt-in. SQLite coordinates one database. In-flight slots belong to one application process. Chat uses the saved profile rather than an authenticated person. Unprofiled API submissions share General. A browser fallback sent as a new HTTP request counts separately. Estimated exposure is an admission control, not a guarantee of the provider invoice.</p>
+</section>
+</main>
+</body>
+</html>

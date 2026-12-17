@@ -1,3 +1,9 @@
+import { httpFailure, nativeCategories } from "../shared/normalized-failure.ts";
+import { managerContextBudget, managerOutputFields } from "../shared/manager-llm-adapter.ts";
+import { createDailyAdmission } from "./daily-admission.mjs";
+import { monitoringReader } from "./monitoring-reader.mjs";
+import { monitoringRoutes } from "./monitoring-routes.mjs";
+import { startMonitoringExport } from "./monitoring-export.mjs";
 import {accessStore, input} from "./access.mjs";
 import {mobileRoutes} from "./mobile-routes.mjs";
 import { readFileSync } from 'node:fs';
@@ -5,7 +11,7 @@ const environment = process.env.APP_ENV ?? 'STAGE';
 if (!['STAGE', 'PROD'].includes(environment)) throw new Error('Invalid APP_ENV');
 const backendVersion = readFileSync(new URL('./VERSION', import.meta.url), 'utf8').trim();
 import {createExecutionStream} from "./execution-stream.mjs";
-import { createOllamaProvider } from './ollama-provider.mjs';
+import { createOllamaConnection } from './ollama-connection.mjs';
 import { createExperimentRepository } from './experiment-repository.mjs';
 import { createExperimentRoutes } from './experiment-routes.mjs';
 import { createAiConfigurationRepository } from './ai-configuration-repository.mjs';
@@ -117,7 +123,10 @@ function validateContext(p) {
 }
 
 function validateMeter(p, sessionId) {
-  const fields = ['id', 'sessionId', 'runId', 'toolExecutionOffset', 'provider', 'model', 'actualModel', 'requestKind', 'sentInputTokens', 'beforeInputTokens', 'afterInputTokens', 'compacted', 'library', 'startedAt', 'endedAt', 'status', 'encoding', 'estimatedInputTokens', 'actualInputTokens', 'actualOutputTokens', 'actualTotalTokens', 'cachedInputTokens', 'cacheWriteTokens', 'longCacheWriteTokens', 'timing', 'providerRequestCost', 'providerCostEstimated', 'pricing', 'actualPricing', 'estimatedInputCost', 'estimatedRequestCost'];
+  if (p.category !== undefined && (p.provider !== "ollama" ||
+      !(p.httpStatus >= 400 ? p.category === httpFailure(p.httpStatus).category : nativeCategories.includes(p.category)))) return null;
+  if (p.httpStatus !== undefined && (!Number.isInteger(p.httpStatus) || p.httpStatus < 100 || p.httpStatus > 599)) return null;
+  const fields = ['id', 'sessionId', 'runId', 'httpStatus', 'category', 'toolExecutionOffset', 'provider', 'model', 'actualModel', 'requestKind', 'sentInputTokens', 'beforeInputTokens', 'afterInputTokens', 'compacted', 'library', 'startedAt', 'endedAt', 'status', 'encoding', 'estimatedInputTokens', 'actualInputTokens', 'actualOutputTokens', 'actualTotalTokens', 'cachedInputTokens', 'cacheWriteTokens', 'longCacheWriteTokens', 'timing', 'providerRequestCost', 'providerCostEstimated', 'pricing', 'actualPricing', 'estimatedInputCost', 'estimatedRequestCost'];
   if (Object.keys(p).some((key) => !fields.includes(key)) || p.sessionId !== sessionId || p.library !== 'js-tiktoken' || !isActiveProvider(p.provider) || typeof p.model !== 'string' || p.model.length > 200 || !['running', 'completed', 'failed', 'incomplete'].includes(p.status)) return null;
   if (typeof p.runId !== 'string' || !Number.isFinite(p.startedAt) || (p.endedAt !== undefined && !Number.isFinite(p.endedAt))) return null;
   if (p.requestKind !== undefined && !['answer', 'summary', 'extraction'].includes(p.requestKind)) return null;
@@ -143,10 +152,16 @@ export function createSessionServer(databasePath, options = {}) {
   databasePath = runtime.databasePath;
   options = {...options, mcpOptions:{tlsDirectory:process.env.DAY18_MCP_TLS_DIR || runtime.tlsDir,...options.mcpOptions}};
   if(options.mockModel && process.env.NODE_ENV==='production')throw new Error('The test model is unavailable in production.');
-  const ollama=createOllamaProvider({fetcher:options.ollamaFetch??options.fetcher,baseUrl:options.ollamaBaseUrl});
-  const credentialRoutes = createCredentialRoutes(options.credentialStore, options.fetcher);
   mkdirSync(dirname(databasePath), { recursive: true });
   const db = new DatabaseSync(databasePath);
+  const admission = createDailyAdmission(db, options.admission);
+  const credentialRoutes = createCredentialRoutes(options.credentialStore, options.fetcher, admission);
+  const ollama=createOllamaConnection(db, {
+    admission,
+    fetcher:options.ollamaFetch??options.fetcher,baseUrl:options.ollamaBaseUrl,allowedOrigins:options.ollamaAllowedOrigins,
+    store:options.credentialStore ?? new MacKeychainStore(),
+    changed:()=>policyProvider.invalidateOllama(), authorized:req=>access.current(req)?.role==="ADMIN",
+  });
   const experimentRoutes = createExperimentRoutes(createExperimentRepository(db));
   const legacyWorker = {
     providerId: process.env.DAY18_WORKER_VALIDATOR_PROVIDER,
@@ -248,7 +263,7 @@ export function createSessionServer(databasePath, options = {}) {
           !policyProvider.registry.modelOptionsFor(assignment.providerId).includes(selections[0].model))return unavailableDetector.detect();
         return await createServerInstructionDetector({providerId:assignment.providerId,model:assignment.modelId,parameters:assignment.parameters},policyProvider.registry,
           meter=>(options.instructionDetectorMeter ?? recordDetectorMeter)({sessionId:input.sessionId,runId:input.runId,meter}),
-          options.instructionDetectorTransport ?? createSavedProviderTransport(options.credentialStore,options.fetcher,undefined,undefined,ollama)).detect(value);
+          options.instructionDetectorTransport ?? transport).detect(value);
       } catch { return unavailableDetector.detect(); }
     }};
     return createInstructionCoordinator({db,profiles,resolve:resolveSessionPersonalization,contexts:turnContexts,proposals:instructionProposals,detector}).process(input);
@@ -275,7 +290,7 @@ export function createSessionServer(databasePath, options = {}) {
       const criteria=step.evaluation.kind==='correct_option'?`${step.evaluation.criteria} Correct option ID: ${step.evaluation.optionId}.`:step.evaluation.criteria;
       return {stepId:step.id,result,criteria};
     })};
-    const validator=createWorkerAiValidator({providerId,model,parameters:assignment.parameters},policyProvider.registry,{transport:options.workerValidatorTransport ?? createSavedProviderTransport(options.credentialStore,options.fetcher,undefined,undefined,ollama),isCurrent:async()=>{
+    const validator=createWorkerAiValidator({providerId,model,parameters:assignment.parameters},policyProvider.registry,{transport:options.workerValidatorTransport ?? transport,isCurrent:async()=>{
       const latest=workerTransitions.load(state.sessionId);
       return latest.ok && latest.data.revision===binding.sourceRevision;
     }});
@@ -302,8 +317,18 @@ export function createSessionServer(databasePath, options = {}) {
     sink(event, {...fields, ...labels, taskId: /^[0-9a-f-]{36}$/i.test(fields.taskId) ? fields.taskId : undefined});
   });
   const scheduledTasks = createScheduledTasks(db, {...options.executionOptions, providerAvailable, log});
-  const week4Execution = createWeek4Execution(db,{...options.executionOptions,mcpManager,scheduledTasks,schedulerLog:log});
-  const transport = createSavedProviderTransport(options.credentialStore,options.fetcher,undefined,undefined,ollama);
+  const week4Execution = createWeek4Execution(db,{...options.executionOptions,admission,mcpManager,scheduledTasks,schedulerLog:log});
+  const send = createSavedProviderTransport(options.credentialStore,options.fetcher,undefined,undefined,ollama,admission);
+  // Internal Manager calls can omit the wire limit. Enforce their existing reply
+  // allowance when capped. Raw client requests must supply their own bound.
+  const transport = (provider,body,...args) => {
+    if (admission?.capped && provider !== "ollama" && body?.model &&
+        body.max_output_tokens == null && body.max_completion_tokens == null) {
+      const {replyTokens} = managerContextBudget({providerId:provider,model:body.model,registry:policyProvider.registry});
+      body = {...body,...managerOutputFields(provider,body,replyTokens)};
+    }
+    return send(provider,body,...args);
+  };
   const journalRoute=sessionToolJournal(db);
   const policyProvider = invariantProvider(week4Execution.transport(transport),options.catalogFetch,ollama.discover);
   async function assignmentProblem(componentId, assignment) {
@@ -344,8 +369,10 @@ export function createSessionServer(databasePath, options = {}) {
   const vectorExplorerRoute=explorerRoute(indexService,chunkStore,vectorStore,embeddingAssignment);
   const knowledgeRoute = knowledgeRoutes(knowledge,indexService);
   const access = accessStore(options.accessDb ?? db, environment === "PROD");
+  const snapshot = monitoringReader(db);
+  const monitoring = monitoringRoutes({db, admission, snapshot, ollama, monitoring:options.monitoring, activeAssignments, assignmentProblem, policyProvider, access});
   const mobile = mobileRoutes(db,commands,invariantStore,activeAssignments,policyProvider,transport,access);
-  const server = createServer(async (req, res) => {
+  const handle = async (req, res) => {
     let protect;
     const interactiveSignal = () => {
       const controller = new AbortController();
@@ -356,6 +383,11 @@ export function createSessionServer(databasePath, options = {}) {
     let executionStream;
     const openStream = (authorized) => executionStream ??= createExecutionStream(res, authorized);
     const reply = (status, body, options) => {
+      const denied = status >= 500 && admission?.denial();
+      if (denied) {
+        ({status,body} = denied);
+        options = {streamFailure:{message:body.error,receipt:body}};
+      }
       if (executionStream?.started) { void executionStream.finish(status,body,options?.streamFailure?.receipt,options?.streamFailure?.message); return; }
       if (res.destroyed) return;
       if(protect && status>=200 && status<300)body=protect(body);
@@ -384,7 +416,7 @@ export function createSessionServer(databasePath, options = {}) {
         reply(200,{status:'ready',mode:'application',applicationReady:true,...(client?.role==='ADMIN' && runtimeDiagnostics(runtime))}); return;
       }
       if (path === "/api/access" && req.method === "GET") {
-        reply(200,{role:client?.role ?? null}); return;
+        reply(200,{role:client?.role ?? null,...(admission && {serverOnly:true})}); return;
       }
       if (["/api/access/mobile","/api/access/desktop"].includes(path) && req.method === "POST") {
         if (client || !req.headers.origin) return reply(403,{error:"Pairing denied."});
@@ -397,13 +429,17 @@ export function createSessionServer(databasePath, options = {}) {
         return reply(200,{role});
       }
       if (!client) return reply(401,{error:"Pairing required."});
+      if (path.startsWith("/api/monitoring/")) {
+        if (client.role !== "ADMIN") return reply(403,{error:"Access denied."});
+        return await monitoring(req,path,reply,interactiveSignal());
+      }
       if (client.role==="MOBILE")
         return await mobile(client,req,path,reply,openStream);
       if (client.role!=="ADMIN") return reply(403,{error:"Access denied."});
       if (await ollama.route(req,path,reply,interactiveSignal,openStream)) return;
       if (await experimentRoutes(req,path,reply)) return;
       if (await aiConfigurationRoutes(req,path,reply)) return;
-      if (path === serverTimePath && req.method === 'GET') { reply(200, serverClock()); return; }
+      if (path === serverTimePath && req.method === 'GET') { reply(200, {...serverClock(), ...(admission && {serverOnly:true})}); return; }
       if (await invariants.route(req,path,reply,openStream)) return;
       protect=invariants.guard(req,path);
       const usageRoute = path.match(/^\/api\/week3\/sessions\/([a-zA-Z0-9-]+)\/usage$/);
@@ -462,9 +498,13 @@ export function createSessionServer(databasePath, options = {}) {
       reply(404, { error: 'Not found.' });
     } catch (error) {
       if(error instanceof InvariantError){reply(error.status,{error:error.message});return;}
+      snapshot.observe(error?.code === 'ERR_SQLITE_ERROR' ? 'database' : 'backend');
       reply(500, { error: 'Session storage operation failed.' });
     }
-  });
+  };
+  const server = createServer(admission
+    ? (req,res) => admission.within("general", randomUUID(), () => handle(req,res))
+    : handle);
   server.executeWeek4Turn = (sessionId, command) => commands.executeWeek4Turn(sessionId, command);
   server.scheduledTasks = {
     createTask: scheduledTasks.createTask, deleteTask: scheduledTasks.deleteTask, review: scheduledTasks.acknowledgeReview, getTask: scheduledTasks.getTask,
@@ -478,6 +518,9 @@ export function createSessionServer(databasePath, options = {}) {
       executeScheduledTurn(db, week4Execution, task, input, options.invariantAdapter ?? policyProvider.scheduledAdapter, !!options.invariantAdapter, log))),
   };
   const scheduler = startScheduler(scheduledTasks, server.scheduledTasks.executeOccurrence, {...options.schedulerOptions,log});
+  if (options.monitoringDirectory)
+    server.once("close", startMonitoringExport(snapshot, options.monitoringDirectory));
+  server.once("listening", () => snapshot.observe("listening"));
   server.runtime = runtime;
   server.stopExecutions = async () => {
     await scheduler.close();

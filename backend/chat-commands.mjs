@@ -97,7 +97,7 @@ export function createChatCommands(db, store, makeAdapter, compatibility, option
       // it or cause completed tool calls to be repeated.
       if (prepared?.ok) {
         try {
-          result.instructionOutcome = await options.processInstructionTurn({...refs, turnToken: prepared.token});
+          result.instructionOutcome = await durable.within(() => options.processInstructionTurn({...refs, turnToken: prepared.token}));
         } catch {
           result.instructionOutcome = {status: "persistence_failure"};
         }

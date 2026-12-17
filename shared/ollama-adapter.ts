@@ -13,7 +13,7 @@ import {
   type OllamaModel,
 } from "./ollama-protocol.ts";
 import { captureExecutionParameters } from "./execution-parameters.ts";
-import { httpFailure } from "./normalized-failure.ts";
+import { httpFailure, nativeReceipt, type NormalizedFailure } from "./normalized-failure.ts";
 
 export function ollamaAdapter(
   metadata: (model: string) => OllamaModel | undefined,
@@ -73,20 +73,26 @@ export function ollamaAdapter(
         ),
       };
       if (!response.ok) {
-        const failure =
-          data?.failure?.category === "timeout"
-            ? {
-                category: "timeout" as const,
-                summary: "The request timed out.",
-                ...(Number.isFinite(data.failure.timeoutMs) &&
-                data.failure.timeoutMs > 0
-                  ? { timeoutMs: data.failure.timeoutMs }
-                  : {}),
-              }
-            : httpFailure(response.status);
+        const { httpStatus, category } = nativeReceipt(data);
+        const timeout = data?.failure?.category === "timeout";
+        const failure: NormalizedFailure = httpStatus && httpStatus >= 400
+          ? httpFailure(httpStatus)
+          : timeout || category === "timeout"
+            ? { category: "timeout", summary: "The request timed out.",
+                ...(Number.isFinite(data.failure?.timeoutMs) && data.failure.timeoutMs > 0
+                  ? { timeoutMs: data.failure.timeoutMs } : {}) }
+            : category === "protocol"
+              ? { category: "malformed_response", summary: "Ollama protocol error." }
+              : category === "cancelled"
+                ? { category, summary: "Ollama request cancelled." }
+                : { category: "transport", summary: "No Ollama response received." };
+        if (httpStatus !== undefined) failure.httpStatus = httpStatus;
+        // Keep the local gateway decision separate from the upstream receipt.
+        failure.proxyStatus = response.status;
         return {
           ...metrics,
-          status: failure.category === "timeout" ? "timed-out" : "failed",
+          ...(data?.limitCode && response.status === 403 && {dispatched:false}),
+          status: timeout ? "timed-out" : "failed",
           text:
             typeof data?.message?.content === "string"
               ? data.message.content

@@ -126,7 +126,7 @@ export default function Mobile(props: {
         : "Running experiment"
       : isChat
         ? w.notice
-        : trial?.status;
+        : (trial?.notice ?? trial?.status);
   return (
     <main className="gp-mobile workspace">
       <header className={isChat ? "chat-title" : "experiment"}>

@@ -59,7 +59,7 @@ describe("provider settings", () => {
     expect(html).toContain("OpenAI: Verified");
     for (const match of html.matchAll(/role="status"[^>]*>(.*?)<\/span>/gs)) expect(match[1]).not.toContain("MuiChip");
     expect(html).toContain("Not verified");
-    expect(html).toContain("Forget all keys");
+    expect(html).toContain("Forget all cloud keys");
     expect(html).not.toContain("Remember on this Mac");
     expect(fetcher).not.toHaveBeenCalled();
     expect(html.match(/aria-label="OpenAI: Verified"/g)).toHaveLength(2);
@@ -173,4 +173,61 @@ it("does not restore removed connections from historical custom-provider storage
     expect(markup).toContain("Connections (3)");
     expect(markup).not.toContain("OpenCode Go");
   } finally {vi.unstubAllGlobals();}
+});
+
+import { canSaveOllama, OllamaSettings } from "./ollama-connection";
+import { ollamaModel, type OllamaConnection } from "../shared/ollama-protocol";
+import { aiAssignmentProblem } from "../shared/ai-configuration-capabilities";
+
+it("allows saving an edited Ollama URL before model selection and guards invalid drafts", () => {
+  const edit: OllamaConnection = {
+    type: "ollama", name: "Local", enabled: true, model: "", revision: 1,
+    baseUrl: "http://inference.local:8100/", timeoutMs: 30000,
+    authentication: "network", hasCredential: false,
+  };
+  expect(canSaveOllama(edit, "")).toBe(true);
+  for (const baseUrl of ["", "not a url", "http://local/api", "http://local?x", "https://ollama.com"])
+    expect(canSaveOllama({ ...edit, baseUrl }, "")).toBe(false);
+  expect(canSaveOllama({ ...edit, timeoutMs: 0 }, "")).toBe(false);
+  expect(canSaveOllama({ ...edit, authentication: "bearer" }, "")).toBe(false);
+});
+
+it("clears a previous catalog when no approved Ollama URL is configured", async () => {
+  const config = {baseUrl:"https://old.invalid", enabled:true, revision:0};
+  const fetcher = vi.fn<typeof fetch>(async path => Response.json(String(path).endsWith("/config") ?
+    config : {baseUrl:config.baseUrl,models:[ollamaModel("fixture:test",{capabilities:["completion"]})]}));
+  const registry = createProviderRegistry(undefined, {}, {catalogFetch:fetcher,catalogStorage:()=>undefined});
+  const provider = registry.get("ollama")!;
+  await provider.discover!();
+  expect(provider.catalog()).toEqual(["fixture:test"]);
+  config.baseUrl = "";
+  await provider.discover!();
+  expect(provider.catalog()).toEqual([]);
+  expect(provider.baseUrl?.()).toBeUndefined();
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(renderToStaticMarkup(<Providers model="" registry={registry}/>)).toContain("Add Ollama connection");
+});
+
+it("renders editable private Ollama settings and preserves the server proxy endpoint across changes",async()=>{
+  const data:OllamaConnection={type:"ollama",name:"Private inference",enabled:true,model:"fixture:test",baseUrl:"https://private.invalid",timeoutMs:90000,authentication:"network",hasCredential:false,revision:0};
+  const model=ollamaModel(data.model,{capabilities:["completion","tools"],model_info:{"general.architecture":"test","test.context_length":32768}});
+  const config=renderToStaticMarkup(<OllamaSettings data={data} busy={false} models={[model]} change={()=>{}}/>);
+  for(const label of ["Provider name","Provider type","API base URL","Authentication","Preferred model","Request timeout","Enabled","fixture:test"]) expect(config).toContain(label);
+  const fetcher=vi.fn<typeof fetch>(async path=>Response.json(String(path).endsWith("/config")?data:{baseUrl:data.baseUrl,models:[model]}));
+  const registry=createProviderRegistry(undefined,{}, {catalogFetch:fetcher,catalogStorage:()=>undefined});
+  const provider=registry.get("ollama")!;
+  await provider.discover!();
+  expect(registry.endpointFor("ollama")).toBe("/api/providers/ollama/request");
+  expect(registry.displayName("ollama")).toBe(data.name);
+  expect(provider.connection?.()?.model).toBe(data.model);
+  expect(aiAssignmentProblem(registry,"managerChat",{providerId:"ollama",modelId:data.model})).toBeUndefined();
+  expect(renderToStaticMarkup(<Providers model="" registry={registry}/>)).toContain("Add Ollama connection");
+  data.enabled=false;data.revision++;
+  provider.onEndpointChanged?.();
+  await provider.discover!();
+  expect(registry.modelOptionsFor("ollama")).toEqual([]);
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  const disabled=renderToStaticMarkup(<Providers model="" registry={registry}/>);
+  expect(disabled).toContain("Disabled");
+  expect(disabled).not.toContain("Add Ollama connection");
 });

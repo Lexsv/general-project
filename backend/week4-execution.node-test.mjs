@@ -683,3 +683,16 @@ test('native Manager tool continuation traverses durable service without changin
  assert.equal(bodies[1].messages.at(-1).role,'tool');assert.equal(bodies[1].messages.at(-1).content,'2');
  assert(bodies.every(body=>body.stream===false));
 });
+
+test("native upstream access denials and local limits are terminal despite the gateway status",async t=>{
+  const {ctx,service,waits}=fixture(t);
+  let calls=0;
+  for (const [upstreamStatus,code] of [[401,"authentication"],[402,"provider"],[403,"authorization"],[null,"daily_budget"]]) {
+    await assert.rejects(service.transport(ctx,"ollama",{model:"m",upstreamStatus},async()=>{
+      calls++;
+      return upstreamStatus ? {status:502,body:{upstreamStatus}} : {status:403,body:{limitCode:code}};
+    }),e=>e.code===code);
+  }
+  assert.equal(calls,4);
+  assert.deepEqual(waits,[]);
+});

@@ -62,3 +62,8 @@ export function restoreExperimentRun(source: Run): Run {
   }
   return run;
 }
+
+export function beforeDispatch(reason?: string, dispatched?: boolean) {
+  return dispatched === false || reason === "cancelled-before-dispatch" ||
+    reason === "eligibility-changed-before-dispatch";
+}

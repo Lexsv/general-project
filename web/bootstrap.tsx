@@ -25,7 +25,8 @@ function Access() {
     fetch("/api/access", { signal: controller.signal, cache: "no-store" })
       .then(async (r) => {
         if (!r.ok) throw Error();
-        const { role } = await r.json();
+        const { role, serverOnly } = await r.json();
+        if (!controller.signal.aborted) document.documentElement.toggleAttribute("data-server-only", !!serverOnly);
         if (!controller.signal.aborted) set(role ?? "pair");
       })
       .catch(() => {

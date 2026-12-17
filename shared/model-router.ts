@@ -1,15 +1,15 @@
-import {compareQuotes} from "./routing-money";
+import {compareQuotes} from "./routing-money.ts";
 import type { Settings } from "./models";
 import {
   ExperimentBudget,
   type Quote,
   type Receipt,
-} from "./experiment-budget";
+} from "./experiment-budget.ts";
 import {
   questionValidator,
   type AnswerCheck,
   type QuestionContract,
-} from "./question-validation";
+} from "./question-validation.ts";
 
 export type Candidate = Settings & { provider: string };
 type Strategy =
@@ -25,7 +25,7 @@ type Failure =
   | "refusal"
   | "policy-denied"
   | "ambiguous";
-export type Outcome = Receipt &
+export type Outcome = Receipt & { dispatched?: boolean } &
   (
     | {
         status: "response";
@@ -172,8 +172,21 @@ export async function routeQuestion(
     const { candidate, quote } = selected;
     remaining.delete(candidate);
     // Persistence errors must escape the provider failure classifier.
-    await deps.beforeDispatch?.(candidate, quote, decisions);
-    if (signal?.aborted) return finish("cancelled");
+    const hold = budget.reserve(quote);
+    if (typeof hold === "string") {
+      decisions.push({ candidate, action: "skip", reason: hold });
+      continue;
+    }
+    try {
+      await deps.beforeDispatch?.(candidate, quote, decisions);
+    } catch (error) {
+      hold.cancel();
+      throw error;
+    }
+    if (signal?.aborted) {
+      hold.cancel();
+      return finish("cancelled");
+    }
     decisions.push({ candidate, action: "dispatch", reason: strategy.mode });
     let outcome: Outcome;
     try {
@@ -190,7 +203,9 @@ export async function routeQuestion(
         (outcome.reason === "timeout" ||
           outcome.reason === "ambiguous" ||
           !!outcome.uncertain));
-    const allowance = budget.reconcile(quote, outcome, uncertain);
+    const allowance = outcome.dispatched === false
+      ? (hold.cancel(), {input:0, output:0, usd:0})
+      : hold.settle(outcome, uncertain);
     const check =
       !cancelled && outcome.status === "response"
         ? validate(outcome.text, outcome.finish)

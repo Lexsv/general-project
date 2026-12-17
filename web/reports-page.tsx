@@ -6,7 +6,10 @@ const reports: ReadonlyArray<{ day: number; title?: string; url?: string }> = [
   { day: 28, title: "LLM Benchmark & QA", url: new URL("../docs/day28/day28-llm-benchmark.html", import.meta.url).href },
   { day: 29, title: "Local LLM Optimization Benchmark", url: new URL("../docs/day29/local-llm-benchmark.html", import.meta.url).href },
   { day: 30, title: "Model Routing & Budget Optimization", url: new URL("../docs/day30/model-routing.html", import.meta.url).href },
-  ...[31, 32, 33, 34, 35].map(day => ({ day })),
+  { day: 31 }, { day: 32 },
+  { day: 33, title: "Monitoring & AI-Assisted Troubleshooting", url: new URL("../docs/day33/monitoring.html", import.meta.url).href },
+  { day: 34, title: "Reliability & Cost Controls", url: new URL("../docs/day34/reliability-cost.html", import.meta.url).href },
+  { day: 35 },
 ];
 
 export function ReportsPage() {

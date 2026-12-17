@@ -1,3 +1,4 @@
+import { nativeReceipt } from "../shared/normalized-failure.ts";
 import {providerExecutionEvents} from "./execution-stream.mjs";
 import { addReportedUsage } from "./chat-turn-diagnostics.mjs";
 import { billingUsage } from "../shared/token-billing.ts";
@@ -583,14 +584,14 @@ export class ExecutionService {
   async providerRequest(ctx, provider, key, send, meterId, stream) {
     let lastResponse;
     const initialMeter = ctx.usageMeters?.get(meterId);
-    let attemptMeter;
+    let attemptMeter, priorAttemptId;
     try {
       return await this.model(
         ctx,
         provider,
         async (signal, operationId, {attemptId} = {}) => {
           if (initialMeter && attemptMeter) {
-            const prior = {...attemptMeter,id:randomUUID(),status:"failed"};
+            const prior = {...attemptMeter,id:randomUUID(),status:"failed", priorAttemptId};
             ctx.usageMeters.set(prior.id,prior);
             ctx.onUsageMeter?.(prior);
             ctx.usageMeters.set(meterId,initialMeter);
@@ -598,6 +599,7 @@ export class ExecutionService {
           }
           // A retry that never returns a receipt must not reuse the previous
           // attempt's reported usage.
+          priorAttemptId = attemptId;
           attemptMeter = initialMeter;
           const events = stream && ctx.stream && providerExecutionEvents(ctx.stream,provider,stream.text,operationId,attemptId);
           const reply = await send(signal,events && {...events,async onEvent(event) {
@@ -609,8 +611,12 @@ export class ExecutionService {
             await events.onEvent(event);
           }});
           lastResponse = reply;
+          const upstream = provider === "ollama" ? nativeReceipt(reply.body).httpStatus : reply.body?.providerError?.status;
+          const status = [401,402,403].includes(upstream) ? upstream : reply.body?.providerError?.status ?? reply.status;
           if (initialMeter) {
             attemptMeter = finishMeter(initialMeter,reply.body,activeProviderEndpoints[provider]);
+            if (provider === "ollama" && reply.status >= 400) Object.assign(attemptMeter, nativeReceipt(reply.body));
+            else if (Number.isInteger(status) && status >= 100 && status <= 599) attemptMeter.httpStatus = status;
             ctx.usageMeters.set(meterId,attemptMeter);
             ctx.onUsageMeter?.(attemptMeter);
           }
@@ -618,12 +624,11 @@ export class ExecutionService {
             const usage = billingUsage(provider, reply.body.usage);
             addReportedUsage(ctx.turnDiagnostics, usage?.input, usage?.output, reply.body.usage.total_tokens);
           }
-          const status = reply.body?.providerError?.status ?? reply.status;
           // Keep domain errors such as context overflow and unsupported structured output
           // available to the existing adapter and its narrowly scoped recovery logic.
           if (status >= 400) {
             const failure = new OperationFailure(
-              statusCode(status),
+              reply.body?.limitCode ?? statusCode(status),
               reply.retryAfterMs,
             );
             throw failure;

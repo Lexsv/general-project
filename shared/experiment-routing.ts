@@ -1,3 +1,4 @@
+import { httpFailure } from "./normalized-failure";
 import { serverClock, withServerTime } from "./server-time-context";
 import { estimateContextInput } from "./token-meter";
 import { tokenPricing } from "./token-billing";
@@ -172,12 +173,16 @@ export function routingOutcome(
   cancelled: boolean,
   timedOut: boolean,
 ): Outcome {
-  const receipt = { usage: a.usage, cost: a.cost };
-  const category = a.failure?.category;
+  const receipt = { usage: a.usage, cost: a.cost, ...(a.dispatched === false && {dispatched:false}) };
+  // A proxy outage classification must never mask an explicit provider denial.
+  const category = a.failure?.proxyStatus
+    ? httpFailure(a.failure.proxyStatus).category
+    : a.failure?.category;
   if (cancelled) return { ...receipt, status: "failure", reason: "cancelled" };
   if (category === "refusal" || a.incompleteReason === "content_filter")
     return { ...receipt, status: "failure", reason: "refusal" };
   if (
+    ["authentication", "permission", "payment"].includes(a.failure?.category ?? "") ||
     category === "authentication" ||
     category === "permission" ||
     category === "payment"

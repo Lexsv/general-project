@@ -12,7 +12,10 @@ services:
       - application-data:/app/data
     environment:
       APP_ENV: STAGE
-      OLLAMA_BASE_URL: "${OLLAMA_BASE_URL:-http://host.docker.internal:11434}"
+      OLLAMA_ALLOWED_ORIGINS: "${OLLAMA_ALLOWED_ORIGINS:-}"
+      DAY34_DAILY_USD: "${DAY34_DAILY_USD:-}"
+      DAY34_USER_REQUESTS: "${DAY34_USER_REQUESTS:-}"
+      OLLAMA_BASE_URL: "${OLLAMA_BASE_URL:-}"
       QDRANT_URL: http://qdrant:6333
       QDRANT_API_KEY: "${QDRANT_API_KEY:-}"
       TZ: "${TZ:-UTC}"

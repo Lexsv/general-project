@@ -33,6 +33,7 @@ export type Usage = { input?: number; output?: number; reasoning?: number; cache
 export type IncompleteReason =
   "max_output_tokens" | "content_filter" | "max_messages" | "steered";
 export type Attempt = {
+  dispatched?: boolean;
   route?: import("./experiment-routing").AttemptRoute;
   id: string;
   executionParameters?: ExecutionParameters;

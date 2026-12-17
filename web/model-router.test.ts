@@ -362,3 +362,30 @@ it("preserves candidate order for quotes in the same nanodollar and shares allow
   expect(f.dispatched()).toEqual([["ollama","alpha"],["openai","beta"],["ollama","alpha"]]);
   expect(budget.consumed.usd).toBe(0.300000003);
 });
+
+it("reserves shared USD and token allowances before async dispatch", async () => {
+  for (const limits of [{maxCostUsd:1}, {maxTotalTokens:15}]) {
+    const budget = new ExperimentBudget(limits);
+    const {run,dispatch} = fixture([valid,valid]);
+    const runs = await Promise.all([run(hybrid,budget),run(hybrid,budget)]);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(runs.map(r=>r.attempts.length).sort()).toEqual([0,1]);
+    expect(budget.consumed).toEqual({tokens:15,usd:1});
+  }
+});
+
+it("releases a quote when persistence prevents dispatch", async () => {
+  const budget = new ExperimentBudget({maxCostUsd:1});
+  const {assess,dispatch,run}=fixture([valid]);
+  await expect(routeQuestion(hybrid,task,budget,{assess,dispatch,beforeDispatch:async()=>{throw Error("storage")}})).rejects.toThrow("storage");
+  expect((await run(hybrid,budget)).reason).toBe("accepted");
+  expect(dispatch).toHaveBeenCalledTimes(1);
+});
+
+it("does not charge a server denial or try another candidate", async () => {
+  const budget=new ExperimentBudget({maxCostUsd:1});
+  const {run,dispatch}=fixture([{status:"failure",reason:"policy-denied",dispatched:false}]);
+  expect((await run(hybrid,budget)).reason).toBe("policy-denied");
+  expect(budget.consumed).toEqual({tokens:0,usd:0});
+  expect(dispatch).toHaveBeenCalledTimes(1);
+});

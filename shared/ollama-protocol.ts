@@ -14,6 +14,18 @@ export function ollamaResponseFailure(data: unknown): 'schema' | 'incomplete' | 
   if ((value.message?.role !== undefined && value.message.role !== 'assistant') || typeof value.message?.content !== 'string' ||
       (value.message.tool_calls !== undefined && !Array.isArray(value.message.tool_calls))) return 'schema';
 }
+export type OllamaConnection = {
+  type: "ollama";
+  name: string;
+  baseUrl: string;
+  enabled: boolean;
+  timeoutMs: number;
+  authentication: "network" | "bearer";
+  hasCredential: boolean;
+  model: string;
+  revision: number;
+};
+
 export type OllamaModel = {
   id: string;
   name: string;
@@ -45,6 +57,19 @@ export function validOllamaStopSequences(value: unknown): value is string[] {
 }
 export class OllamaValidationError extends Error {}
 export const ollamaRoute = "/api/providers/ollama";
+
+// Syntax only. The backend separately enforces the operator's approved origins.
+export function ollamaOrigin(value: string | undefined): string | undefined {
+  if (!value) return;
+  try {
+    const url = new URL(value);
+    if (["http:", "https:"].includes(url.protocol) &&
+        url.href === url.origin + "/" && !/(^|\.)ollama\.com$/i.test(url.hostname))
+      return url.origin;
+  } catch {
+    // An incomplete URL is normal while editing.
+  }
+}
 export const validOllamaModel = (value: unknown): value is string =>
   typeof value === "string" &&
   /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/.test(value);

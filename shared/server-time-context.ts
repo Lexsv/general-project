@@ -14,11 +14,13 @@ export const serverTimePath = '/api/sessions/context/server-time';
 
 // Direct-key browser adapters need the backend clock too. A stale or missing
 // response must not silently substitute the browser's time or timezone.
-export async function requestClock(signal?: AbortSignal): Promise<ReturnType<typeof serverClock>> {
+export async function requestClock(signal?: AbortSignal, directCloud = false): Promise<ReturnType<typeof serverClock>> {
   if (typeof window === 'undefined') return serverClock();
   const response = await fetch(serverTimePath, { cache: 'no-store', signal: signal ?? AbortSignal.timeout(10000) });
   if (!response.ok) throw new Error('Server time unavailable.');
   const clock = await response.json();
+  if (directCloud && clock?.serverOnly)
+    throw Error("Daily limits require a saved server connection.");
   if (typeof clock?.timeZone !== 'string' || !/^[A-Za-z0-9_+./-]+$/.test(clock.timeZone) ||
       typeof clock.localDateTime !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/.test(clock.localDateTime)) {
     throw new Error('Invalid server time.');

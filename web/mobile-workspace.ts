@@ -1,3 +1,4 @@
+import { admissionMessages } from "../shared/execution-policy";
 import { useEffect, useRef, useState } from "react";
 import { readExecutionResponse } from "../shared/execution-stream-client";
 import {
@@ -22,12 +23,19 @@ export type SavedTrials = {
   next: number | null;
 };
 type Trial = {
+  notice?: string;
   agent: string;
   question: string;
   answer: string;
   status: "Running" | "Run complete" | "Stopped" | "Run interrupted";
 };
 class ConversationDenied extends Error {}
+class AdmissionLimit extends Error {}
+async function checkLimit(response: Response) {
+  const data = await response.json().catch(() => null);
+  if (typeof data?.limitCode === "string" && Object.hasOwn(admissionMessages, data.limitCode))
+    throw new AdmissionLimit(admissionMessages[data.limitCode as keyof typeof admissionMessages]);
+}
 
 type Pending = { question: string; count: number; stopped: boolean };
 type History = "loading" | "ready" | "failed" | "check";
@@ -81,6 +89,7 @@ export function useMobileWorkspace(end: () => void, refresh: () => void) {
     });
     if (r.status === 401) end();
     if (r.status === 403) {
+      if (body) await checkLimit(r);
       if (path.startsWith("/chats/")) throw new ConversationDenied();
       refresh();
     }
@@ -267,6 +276,7 @@ export function useMobileWorkspace(end: () => void, refresh: () => void) {
       // A stream can report an authorization failure after HTTP headers were sent.
       if (response.status === 401) return end();
       if (response.status === 403) {
+        await checkLimit(response);
         if (isChat) throw new ConversationDenied();
         return refresh();
       }
@@ -286,6 +296,11 @@ export function useMobileWorkspace(end: () => void, refresh: () => void) {
       setDrafts((d) => ({ ...d, [isChat ? id : "playground"]: "" }));
     } catch (error) {
       if (withdrawn()) return;
+      if (error instanceof AdmissionLimit) {
+        if (isChat) say(error.message);
+        else result({...trialInfo, status:"Run interrupted", answer:"", notice:error.message});
+        return;
+      }
       if (isChat && id && error instanceof ConversationDenied) {
         await discardChat(id, signal);
         return;
