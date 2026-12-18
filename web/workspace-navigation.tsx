@@ -14,6 +14,7 @@ import MenuOpenOutlined from "@mui/icons-material/MenuOpenOutlined";
 import MenuOutlined from "@mui/icons-material/MenuOutlined";
 import type { TabProps, TabsProps } from "@mui/material";
 import { createPortal } from "react-dom";
+import { GrandFinale } from "./grand-finale/GrandFinale";
 import { NotificationCenter } from "./notification-center";
 import { styled } from "@mui/material/styles";
 
@@ -244,7 +245,8 @@ export function WorkspaceShell<Page extends string>({
           sx={{
             minHeight: 0,
             width: expanded ? "100%" : "auto",
-            "& .MuiTabs-list": { gap: { xs: 0.5, sm: 2 } },
+            // Leave room for the launcher and the wrapped offline version label on short screens.
+            "& .MuiTabs-list": { gap: { xs: 0.5, sm: "clamp(3px, calc((100dvh - 700px) / 9), 16px)" } },
             "& .MuiTabs-indicator": { display: "none" },
             "& .MuiTab-root": {
               p: 0,
@@ -287,6 +289,7 @@ export function WorkspaceShell<Page extends string>({
             />
           ))}
         </Tabs>
+        <GrandFinale />
         <ComponentVersions expanded={expanded} />
         <SidebarToggle expanded={expanded} onToggle={()=>setExpanded(value=>{const next=!value;persistSidebarPreference(next);return next;})}/>
       </Box>
@@ -368,7 +371,7 @@ function ComponentVersions({ expanded }: { expanded: boolean }) {
   return (
     <Tooltip title={label}>
       <Typography component="span" variant="caption" color="text.secondary"
-        sx={{ mt: "auto", pt: 1, textAlign: "center", overflowWrap: "anywhere",
+        sx={{ pt: 1, textAlign: "center", overflowWrap: "anywhere",
           width: "100%", px: expanded ? 1 : 0, lineHeight: 1.4 }}>
         {expanded ? label : <>{env}<br />F: {__WEB_VERSION__}<br />B: {version}</>}
       </Typography>

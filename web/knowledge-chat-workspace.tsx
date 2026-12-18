@@ -30,6 +30,7 @@ import { profileName } from './profile-session-utils';
 import { SessionListRequests } from './session-list-requests';
 import type { ModelRequestMeter } from "../shared/token-meter";
 import { isWeek2Provider as isConversationProvider, unsupportedWeek2ProviderMessage as unsupportedConversationProviderMessage } from "./week2-provider";
+import { AnimatedActionsToggle, useAnimatedActions } from "./grand-finale/AnimatedActionManager";
 import { SessionDeletion } from "./session-deletion";
 import { SessionRow, type SessionActivity } from "./session-row";
 import { submitSession } from "./session-send";
@@ -240,6 +241,7 @@ export function KnowledgeChatWorkspace(props: ConversationWorkspaceProps) {
   visibleRef.current = visible;
   const [sessionsExpanded, setSessionsExpanded] = useState(false);
   const sidebarId = useId();
+  const actions = useAnimatedActions(visible, sessionsExpanded);
   const { listSessions, createSession: persistSession, renameSession, emptySession, deleteSession } = week3Api;
   const [sessions, setSessions] = useState<ManagerConversationState[]>([]);
   const [sessionProfiles, setSessionProfiles] = useState<Record<string, string | undefined>>({});
@@ -298,12 +300,14 @@ export function KnowledgeChatWorkspace(props: ConversationWorkspaceProps) {
     try { await deleteSession(id); }
     finally { listRequests.invalidate(); setLoadAttempt(n=>n+1); }
   }, (id) => {
+    actions.emit("CHAT_DELETED", id);
     setSessions((current) => current.filter((session) => session.conversation.id !== id));
     setSessionProfiles(current=>{const next={...current};delete next[id];return next;});
     props.onSessionsChanged?.();
     setSelectedId(current=>current===id ? null : current);
   }));
   const [workerDeletion] = useState(() => new SessionDeletion(deleteWorkerSession, id => {
+    actions.emit("CHAT_DELETED", `worker-${id}`);
     workerListGeneration.current++;
     setWorkerListLoading(false);
     setWorkerSessions(current => current.filter(item => item.id !== id));
@@ -353,7 +357,9 @@ export function KnowledgeChatWorkspace(props: ConversationWorkspaceProps) {
     if (worker) {
       if(saveLock.current)return;
       saveLock.current=true;workerListGeneration.current++;setWorkerListLoading(false);setSaving(true);setError('');
-      void createWorkerSession(name,userId,worker.id).then(session=>{setWorkerListError('');setWorkerSessions(current=>[...current,session]);recordSelection({type:'worker',id:session.id});setSelectedWorkerId(session.id);setNewSessionOpen(false);props.onSessionsChanged?.();}).catch(()=>setError('Could not create Worker session. Please retry.')).finally(()=>{saveLock.current=false;setSaving(false);});
+      void createWorkerSession(name,userId,worker.id).then(session=>{
+        actions.emit("CHAT_CREATED", `worker-${session.id}`);
+        setWorkerListError('');setWorkerSessions(current=>[...current,session]);recordSelection({type:'worker',id:session.id});setSelectedWorkerId(session.id);setNewSessionOpen(false);props.onSessionsChanged?.();}).catch(()=>setError('Could not create Worker session. Please retry.')).finally(()=>{saveLock.current=false;setSaving(false);});
       return;
     }
     setSelectedWorkerId(null);
@@ -367,6 +373,7 @@ export function KnowledgeChatWorkspace(props: ConversationWorkspaceProps) {
     onCreated: (saved) => {
       const session = emptySession(saved);
       initializeChatRagSettings(saved.id);
+      actions.emit("CHAT_CREATED", saved.id);
       setSessions((current) => [...current, session]);
       setSessionProfiles(current=>({...current,[session.conversation.id]:saved.profileId}));
       props.onSessionsChanged?.();
@@ -418,7 +425,8 @@ export function KnowledgeChatWorkspace(props: ConversationWorkspaceProps) {
         {listError && <SessionListErrorNotice message={listError} onRetry={() => setLoadAttempt(n=>n+1)} />}
         {workerListError && <SessionListErrorNotice message={workerListError} onRetry={() => setWorkerListAttempt(n=>n+1)} />}
         {error && <Alert severity="error">{error}</Alert>}
-        <List disablePadding aria-label="Session list">
+        <AnimatedActionsToggle manager={actions} />
+        <List ref={actions.list} disablePadding aria-label="Session list">
           {sessions.map((session) => (
             <SessionRow key={session.conversation.id} id={session.conversation.id} title={session.conversation.title ?? 'New session'} owner={profileName(sessionProfiles[session.conversation.id],profiles)}
               activity={sessionActivity[session.conversation.id]}

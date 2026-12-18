@@ -266,6 +266,15 @@ const assert = require("node:assert/strict");
       return route.fulfill({ status, json: data });
     });
     await page.goto(origin);
+    if (process.argv.includes("--finale")) {
+      const { verifyFinale } = await import("../tests/grand-finale-browser.mjs");
+      await verifyFinale(page, keep ? name => page.screenshot({ path: join(screenshots, name + ".png") }) : undefined);
+      assert.deepEqual(errors, []);
+      assert.equal(modelRequests.length, 0);
+      assert.deepEqual(dispatches, []);
+      console.log("PASS: Day 35 finale, restoration, reduced motion and no inference.");
+      return;
+    }
     const shot = async (name) => {
       await page.screenshot({
         path: join(screenshots, name + ".png"),

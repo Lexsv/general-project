@@ -49,6 +49,12 @@ The frontend serves React and proxies API requests and streams. The backend is a
 
 Desktop is the administration interface. A paired administrator manages providers, agents, MCP permissions and documents, inspects tool activity and compares experiment results. The sidebar reports the frontend build version and the running backend version and environment from `GET /api/version`.
 
+### Day 35 — Challenge complete!
+
+Hover over the pixel fox at the bottom of the web sidebar or focus it with Tab. Choose **GO!** for the Grand Finale or **PLAY** to smash the interface with a cartoon hammer. Escape restores the workspace.
+
+For a quieter cameo, turn on **Animated Actions** above the session list in **Labs → Chat → Conversations**. The fox walks out of its burrow to paint new chats and demolish confirmed deletions. The switch defaults to off. See the [Day 35 guide](docs/day35/README.md) for controls, accessibility and browser checks.
+
 ## Android Application
 
 A Kotlin shell loads the restricted React interface at `/mobile` from an owner-configured HTTPS origin. **Chat** and **Playground** are its only tabs. The shell handles navigation, keyboard insets and connection recovery. The server keeps the conversation history and resolves provider credentials.
